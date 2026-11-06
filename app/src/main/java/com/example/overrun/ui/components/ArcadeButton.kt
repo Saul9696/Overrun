@@ -28,8 +28,8 @@ import androidx.compose.ui.unit.sp
 enum class GameButtonStyle { PRIMARY, SECONDARY, DANGER }
 
 private val AmberFill = Brush.verticalGradient(listOf(Color(0xFFFFC56B), Color(0xFFFF9800), Color(0xFFF57C00)))
-private val QuietFill = SolidColor(Color(0x38A9DCF7))
-private val DangerFill = SolidColor(Color(0x52FF5252))
+private val QuietFill = SolidColor(Color(0xFF2C3660))
+private val DangerFill = SolidColor(Color(0xFF7A2A36))
 
 /** The one button used across the game: a cut-corner slab with no outline. */
 @Composable

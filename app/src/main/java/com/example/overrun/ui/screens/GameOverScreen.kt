@@ -1,38 +1,46 @@
 package com.example.overrun.ui.screens
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.example.overrun.ui.components.GameButtonStyle
-import com.example.overrun.ui.components.GameButton
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.game.kadeGameOverMessages
+import com.example.overrun.ui.components.GameButton
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.IceText
+import com.example.overrun.ui.components.LocalReduceMotion
+import com.example.overrun.ui.components.ScreenBackdrop
+import com.example.overrun.ui.components.ScreenCaption
+import com.example.overrun.ui.components.ScreenTitle
+import com.example.overrun.ui.components.StatRow
+import com.example.overrun.ui.components.StatTile
+import com.example.overrun.ui.components.drawSparkShip
+import kotlin.math.min
+import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
@@ -44,68 +52,60 @@ fun GameOverScreen(
     onRetry: () -> Unit,
     onMainMenu: () -> Unit
 ) {
-    val transition = rememberInfiniteTransition()
-    val flicker by transition.animateFloat(
-        initialValue = 0.6f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(400, easing = LinearEasing), RepeatMode.Reverse)
-    )
+    BackHandler(onBack = onMainMenu)
+    val reduceMotion = LocalReduceMotion.current
+    var time by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) return@LaunchedEffect
+        var last = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (last != 0L) time += min((nanos - last) / 1_000_000_000f, 0.05f)
+                last = nanos
+            }
+        }
+    }
+    val message = remember { kadeGameOverMessages[Random.nextInt(kadeGameOverMessages.size)] }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFFB71C1C), Color(0xFF1A0000), Color(0xFF0D1117)),
-                    center = Offset(500f, 200f),
-                    radius = 600f
-                )
-            )
-    ) {
+    ScreenBackdrop(glow = Color(0xFFB0202E)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 28.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
-                text = "GAME OVER",
-                fontSize = 44.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFE53935).copy(alpha = flicker),
-                style = androidx.compose.ui.text.TextStyle(
-                    shadow = Shadow(
-                        color = Color(0xFFE53935).copy(alpha = 0.6f),
-                        offset = Offset(0f, 0f),
-                        blurRadius = 18f
-                    )
+            Canvas(modifier = Modifier.fillMaxWidth().height(170.dp)) {
+                val unit = size.height * 0.3f
+                drawSparkShip(
+                    cx = size.width / 2f + sin(time * 0.4f) * unit * 0.1f,
+                    cy = size.height / 2f + sin(time * 0.6f) * unit * 0.06f,
+                    unit = unit,
+                    time = time * 0.25f,
+                    thrust = 0.02f,
+                    degrees = 28f + sin(time * 0.3f) * 6f
                 )
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            val kadeMessage = remember {
-                kadeGameOverMessages[Random.nextInt(kadeGameOverMessages.size)]
             }
-            Text(
-                text = kadeMessage,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF90CAF9),
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Score: $score",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+            Spacer(modifier = Modifier.height(10.dp))
+            ScreenCaption("LEVEL $level", color = Color(0xFFFF9E94))
             Spacer(modifier = Modifier.height(4.dp))
+            ScreenTitle("SPARK IS DOWN", fontSize = 30.sp)
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Time: ${timeSec.toInt()}s  ·  Best Combo: $bestCombo",
-                fontSize = 15.sp,
-                color = Color.White.copy(alpha = 0.75f)
+                text = "“$message”",
+                color = IceText,
+                fontSize = 16.sp,
+                fontStyle = FontStyle.Italic,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(26.dp))
+            StatRow {
+                StatTile("SCORE", "$score", Modifier.weight(1f))
+                StatTile("TIME", "${timeSec.toInt()}s", Modifier.weight(1f))
+                StatTile("COMBO", "$bestCombo", Modifier.weight(1f))
+            }
+            Spacer(modifier = Modifier.height(30.dp))
             GameButton(
                 text = "Retry",
                 onClick = onRetry,

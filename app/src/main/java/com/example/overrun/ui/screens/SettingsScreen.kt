@@ -16,10 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,10 +34,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.overrun.ui.components.SpaceBackground
+import com.example.overrun.ui.components.IceText
+import com.example.overrun.ui.components.PanelFill
+import com.example.overrun.ui.components.PanelShape
+import com.example.overrun.ui.components.ScreenBackdrop
+import com.example.overrun.ui.components.ScreenTitle
 import kotlin.math.roundToInt
 
-private val settingsAccent = Color(0xFF42A5F5)
 
 @Composable
 fun SettingsScreen(
@@ -57,12 +61,7 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
-    Box(modifier = Modifier.fillMaxSize()) {
-        SpaceBackground(
-            modifier = Modifier.fillMaxSize(),
-            gradientColors = listOf(Color(0xFF0D1117), Color(0xFF1A237E), Color(0xFF000000))
-        )
-
+    ScreenBackdrop {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -71,18 +70,7 @@ fun SettingsScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = "SETTINGS",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = settingsAccent
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Tune the experience",
-                fontSize = 13.sp,
-                color = Color(0xFF81D4FA).copy(alpha = 0.7f)
-            )
+            ScreenTitle("SETTINGS")
             Spacer(modifier = Modifier.height(20.dp))
 
             SettingsSection(title = "AUDIO") {
@@ -150,15 +138,16 @@ private fun SettingsSection(
         Text(
             text = title,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = settingsAccent.copy(alpha = 0.8f),
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 3.sp,
+            color = IceText,
             modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xCC141B2D))
+                .clip(PanelShape)
+                .background(PanelFill)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             content = content
         )
@@ -196,6 +185,14 @@ private fun SettingSwitchRow(
             checked = checked,
             onCheckedChange = { onCheckedChange() },
             enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF1F1000),
+                checkedTrackColor = Color(0xFFFF9800),
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = IceText,
+                uncheckedTrackColor = Color(0x38A9DCF7),
+                uncheckedBorderColor = Color.Transparent
+            ),
             modifier = Modifier.semantics { contentDescription = title }
         )
     }
@@ -225,7 +222,7 @@ private fun SettingSliderRow(
                 text = "$percent%",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = settingsAccent.copy(alpha = if (enabled) 1f else 0.4f)
+                color = Color(0xFFFFC56B).copy(alpha = if (enabled) 1f else 0.4f)
             )
         }
         Slider(
@@ -233,6 +230,11 @@ private fun SettingSliderRow(
             onValueChange = onValueChange,
             enabled = enabled,
             valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(0xFFFFC56B),
+                activeTrackColor = Color(0xFFFF9800),
+                inactiveTrackColor = Color(0x38A9DCF7)
+            ),
             modifier = Modifier.semantics {
                 contentDescription = "$title $percent percent"
             }
