@@ -39,6 +39,109 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun impactSparks(x: Float, y: Float, color: Long, count: Int = 4): List<Particle> = List(count) {
+        val angle = -1.57f + (Random.nextFloat() - 0.5f) * 2.4f
+        val speed = 0.18f + Random.nextFloat() * 0.3f
+        Particle(
+            xFraction = x,
+            yFraction = y,
+            vx = cos(angle) * speed,
+            vy = sin(angle) * speed * 0.6f,
+            lifetimeSec = 0.14f + Random.nextFloat() * 0.14f,
+            color = color,
+            shape = ParticleShape.SPARK
+        )
+    }
+
+    /** Sparks plus tumbling pieces of hull. [scale] grows with the size of what was destroyed. */
+    private fun wreckage(x: Float, y: Float, color: Long, scale: Float = 1f): List<Particle> {
+        val sparks = List((8 * scale).toInt()) {
+            val angle = Random.nextFloat() * 6.283f
+            val speed = (0.2f + Random.nextFloat() * 0.4f) * scale.coerceAtMost(1.5f)
+            Particle(
+                xFraction = x,
+                yFraction = y,
+                vx = cos(angle) * speed,
+                vy = sin(angle) * speed * 0.55f,
+                lifetimeSec = 0.22f + Random.nextFloat() * 0.26f,
+                color = if (Random.nextBoolean()) color else 0xFFFFE9B0,
+                shape = ParticleShape.SPARK
+            )
+        }
+        val shards = List((5 * scale).toInt()) {
+            val angle = Random.nextFloat() * 6.283f
+            val speed = 0.05f + Random.nextFloat() * 0.16f
+            Particle(
+                xFraction = x,
+                yFraction = y,
+                vx = cos(angle) * speed,
+                vy = sin(angle) * speed * 0.55f,
+                lifetimeSec = 0.5f + Random.nextFloat() * 0.5f,
+                color = 0xFF8C7C98,
+                shape = ParticleShape.SHARD,
+                size = (0.7f + Random.nextFloat() * 0.9f) * scale.coerceAtMost(1.6f),
+                spin = (Random.nextFloat() - 0.5f) * 16f
+            )
+        }
+        return sparks + shards
+    }
+
+    private fun explosion(x: Float, y: Float, color: Long, radius: Float): List<Blast> = listOf(
+        Blast(x, y, radius, 0.32f, color),
+        Blast(x, y, radius * 1.5f, 0.38f, color, BlastKind.RING)
+    )
+
+    private fun enemyColor(type: EnemyType): Long = when (type) {
+        EnemyType.DRIFTER -> 0xFFFF4B3E
+        EnemyType.ZIGZAG -> 0xFFFF4FA0
+        EnemyType.SHOOTER -> 0xFFFF9A3C
+        EnemyType.TANK -> 0xFFFF5A3A
+        EnemyType.DASHER -> 0xFFFFD24A
+        EnemyType.SPLITTER -> 0xFFC07BFF
+        EnemyType.MITE -> 0xFFFF6B5E
+    }
+
+    private fun enemyBlastSize(type: EnemyType): Float = when (type) {
+        EnemyType.TANK -> 0.16f
+        EnemyType.SPLITTER -> 0.12f
+        EnemyType.SHOOTER, EnemyType.DASHER -> 0.1f
+        EnemyType.MITE -> 0.055f
+        else -> 0.085f
+    }
+
+    /** The slow break-up of a destroyed boss: a run of explosions, then one final blast. */
+    private fun advanceBossDeath(s: GameState, previousTimer: Float, deltaSec: Float): GameState {
+        val x = s.bossDeathXFraction
+        val y = s.bossDeathYFraction
+        val finalMoment = 0.45f
+        if (previousTimer > finalMoment && s.bossDeathTimer <= finalMoment) {
+            soundManager.explosion()
+            soundManager.explosion()
+            vibrate(180)
+            return s.copy(
+                blasts = s.blasts + Blast(x, y, 0.46f, 0.6f, 0xFFFFC56B) +
+                    Blast(x, y, 1.1f, 0.75f, 0xFFFFE9B0, BlastKind.RING) +
+                    Blast(x, y, 0.7f, 0.6f, 0xFFFF7A3C, BlastKind.RING),
+                particles = s.particles + wreckage(x, y, 0xFFFFA25A, 3.4f),
+                shakeAmount = maxOf(s.shakeAmount, 1.8f),
+                hitStopTimer = 0.1f
+            )
+        }
+        if (s.bossDeathTimer <= finalMoment) return s
+        val next = s.bossChainTimer - deltaSec
+        if (next > 0f) return s.copy(bossChainTimer = next)
+        val bx = x + (Random.nextFloat() - 0.5f) * EntitySize.BOSS_WIDTH * 1.5f
+        val by = y + (Random.nextFloat() - 0.5f) * EntitySize.BOSS_HEIGHT * 0.9f
+        soundManager.smallExplosion()
+        vibrate(25)
+        return s.copy(
+            bossChainTimer = 0.11f + Random.nextFloat() * 0.13f,
+            blasts = s.blasts + explosion(bx, by, 0xFFFF8A3C, 0.08f + Random.nextFloat() * 0.08f),
+            particles = s.particles + wreckage(bx, by, 0xFFFFA25A),
+            shakeAmount = maxOf(s.shakeAmount, 0.55f)
+        )
+    }
+
     private fun explosionParticles(
         x: Float,
         y: Float,
@@ -385,7 +488,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val newHealth = boss.health - s.bombDamage
             if (newHealth <= 0) {
                 newScore += ((50 + s.currentLevel * 20) * s.scoreMultiplier).toInt()
-                bossDeathTimer = 0.9f
+                bossDeathTimer = BOSS_DEATH_SECONDS
                 bossDeathX = boss.xFraction
                 bossDeathY = boss.yFraction
                 boss = null
@@ -397,8 +500,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         soundManager.explosion()
         vibrate(80)
         var particles = s.particles
+        var blasts = s.blasts + Blast(
+            s.playerXFraction,
+            s.playerYFraction,
+            1.7f,
+            0.6f,
+            0xFFBFE8FF,
+            BlastKind.RING
+        )
         for (enemy in s.enemies) {
-            particles = particles + explosionParticles(enemy.xFraction, enemy.yFraction, 6, 0xFFFFCA28)
+            particles = particles + wreckage(enemy.xFraction, enemy.yFraction, enemyColor(enemy.type))
+            blasts = blasts + explosion(
+                enemy.xFraction,
+                enemy.yFraction,
+                enemyColor(enemy.type),
+                enemyBlastSize(enemy.type)
+            )
         }
         s.boss?.let { bossBefore ->
             particles = particles + explosionParticles(
@@ -421,6 +538,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             invulnerableTimer = maxOf(s.invulnerableTimer, 1.5f),
             bombFlashTimer = 0.5f,
             shakeAmount = maxOf(s.shakeAmount, 1.2f),
+            hitStopTimer = 0.07f,
+            blasts = blasts,
             particles = particles
         )
     }
@@ -443,12 +562,27 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         else -> BossPattern.LASER_SWEEP
     }
 
-    fun tick(deltaMs: Float) {
+    fun tick(frameMs: Float) {
         if (state.phase != GamePhase.PLAYING || state.paused || state.talentChoices.isNotEmpty()) return
 
         var s = state
+        if (s.hitStopTimer > 0f) {
+            state = s.copy(hitStopTimer = maxOf(0f, s.hitStopTimer - frameMs / 1000f))
+            return
+        }
+        // Time slows for the first moments of a boss breaking apart.
+        val slowMotion = s.bossDeathTimer > BOSS_DEATH_SECONDS - 0.7f
+        val deltaMs = if (slowMotion) frameMs * 0.4f else frameMs
         val deltaSec = deltaMs / 1000f
+        val previousBossDeathTimer = s.bossDeathTimer
         s = s.copy(
+            muzzleFlashTimer = maxOf(0f, s.muzzleFlashTimer - deltaSec),
+            damageFlashTimer = maxOf(0f, s.damageFlashTimer - deltaSec),
+            bossHitFlashTimer = maxOf(0f, s.bossHitFlashTimer - deltaSec),
+            blasts = s.blasts.mapNotNull { blast ->
+                val age = blast.ageSec + deltaSec
+                if (age > blast.lifetimeSec) null else blast.copy(ageSec = age)
+            }.takeLast(40),
             invulnerableTimer = maxOf(0f, s.invulnerableTimer - deltaSec),
             shieldTimer = maxOf(0f, s.shieldTimer - deltaSec),
             bombFlashTimer = maxOf(0f, s.bombFlashTimer - deltaSec),
@@ -474,8 +608,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     yFraction = particle.yFraction + particle.vy * deltaSec,
                     vy = particle.vy + 0.25f * deltaSec
                 )
-            }
+            }.takeLast(180)
         )
+        if (s.bossDeathTimer > 0f) {
+            // Nothing can hurt Kade once the boss is finished.
+            s = advanceBossDeath(s, previousBossDeathTimer, deltaSec).copy(
+                bossProjectiles = emptyList(),
+                bossLaser = BossLaser(),
+                invulnerableTimer = maxOf(s.invulnerableTimer, 0.3f)
+            )
+        }
 
         val newComboTimer = maxOf(0f, s.comboTimer - deltaSec)
         s = if (s.combo > 0 && newComboTimer <= 0f) {
@@ -662,7 +804,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             soundManager.shoot()
-            return s.copy(bullets = s.bullets + bullets, fireTimer = newFireTimer)
+            return s.copy(bullets = s.bullets + bullets, fireTimer = newFireTimer, muzzleFlashTimer = 0.07f)
         }
         return s.copy(fireTimer = newFireTimer)
     }
@@ -1072,6 +1214,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var floatingTexts = s.floatingTexts
         var particles = s.particles
         var shake = s.shakeAmount
+        var blasts = s.blasts
+        var hitStop = s.hitStopTimer
+        var bossHitFlash = s.bossHitFlashTimer
         var bossDeathTimer = s.bossDeathTimer
         var bossDeathX = s.bossDeathXFraction
         var bossDeathY = s.bossDeathYFraction
@@ -1109,20 +1254,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         val points = (enemy.type.score * comboMultiplier(combo) * s.scoreMultiplier).toInt()
                         score += points
                         floatingTexts = floatingTexts + FloatingText("+$points", enemy.xFraction, enemy.yFraction)
-                        particles = particles + explosionParticles(
+                        val heavy = enemy.type == EnemyType.TANK
+                        particles = particles + wreckage(
                             enemy.xFraction,
                             enemy.yFraction,
-                            6,
-                            when (enemy.type) {
-                                EnemyType.TANK -> 0xFF90A4AE
-                                EnemyType.SHOOTER -> 0xFFFF7043
-                                EnemyType.ZIGZAG -> 0xFF4DD0E1
-                                EnemyType.DASHER -> 0xFFFF8A65
-                                EnemyType.SPLITTER -> 0xFFF06292
-                                EnemyType.MITE -> 0xFFC5E1A5
-                                EnemyType.DRIFTER -> 0xFFFFB74D
-                            }
+                            enemyColor(enemy.type),
+                            if (heavy) 1.7f else 1f
                         )
+                        blasts = blasts + explosion(
+                            enemy.xFraction,
+                            enemy.yFraction,
+                            enemyColor(enemy.type),
+                            enemyBlastSize(enemy.type)
+                        )
+                        soundManager.smallExplosion()
+                        shake = maxOf(shake, if (heavy) 0.5f else 0.14f)
+                        if (heavy) {
+                            hitStop = maxOf(hitStop, 0.05f)
+                            vibrate(30)
+                        }
                         if (enemy.type == EnemyType.SPLITTER) {
                             val childSpeed = enemy.speedFractionPerSec * 1.35f
                             splitSpawns += Enemy(
@@ -1166,6 +1316,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } else {
                         enemyIter.set(enemy.copy(health = newHealth, hitFlash = 0.22f))
+                        particles = particles + impactSparks(bullet.xFraction, bullet.yFraction, enemyColor(enemy.type))
                     }
                     if (!bullet.piercing) {
                         bulletConsumed = true
@@ -1193,6 +1344,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val newHealth = boss.health - damage
                     soundManager.bossHit()
+                    bossHitFlash = 0.09f
+                    particles = particles + impactSparks(bullet.xFraction, bullet.yFraction, 0xFFFFD08A, 5)
                     if (newHealth <= 0) {
                         score += ((50 + s.currentLevel * 20) * s.scoreMultiplier).toInt()
                         if (s.hitsTaken == 0) {
@@ -1203,10 +1356,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                                 FloatingText("PERFECT +$perfectBonus", boss.xFraction, boss.yFraction - 0.04f)
                         }
                         soundManager.explosion()
-                        particles = particles + explosionParticles(boss.xFraction, boss.yFraction, 28, 0xFFFF7043)
+                        particles = particles + wreckage(boss.xFraction, boss.yFraction, 0xFFFF7043, 2f)
+                        blasts = blasts + explosion(boss.xFraction, boss.yFraction, 0xFFFFA25A, 0.2f)
                         shake = maxOf(shake, 1.4f)
+                        hitStop = maxOf(hitStop, 0.14f)
                         vibrate(120)
-                        bossDeathTimer = 0.9f
+                        bossDeathTimer = BOSS_DEATH_SECONDS
                         bossDeathX = boss.xFraction
                         bossDeathY = boss.yFraction
                         boss = null
@@ -1233,6 +1388,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             bossDeathTimer = bossDeathTimer,
             bossDeathXFraction = bossDeathX,
             bossDeathYFraction = bossDeathY,
+            blasts = blasts,
+            hitStopTimer = hitStop,
+            bossHitFlashTimer = bossHitFlash,
             combo = combo,
             comboTimer = comboTimer,
             bestCombo = bestCombo,
@@ -1285,7 +1443,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             combo = 0
             comboTimer = 0f
-            particles = particles + explosionParticles(s.playerXFraction, s.playerYFraction, 12, 0xFFFF5252)
+            particles = particles + wreckage(s.playerXFraction, s.playerYFraction, 0xFFFF8A5A, 1.2f)
             shake = maxOf(shake, 1f)
             vibrate(60)
             soundManager.explosion()
@@ -1377,6 +1535,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             emergencyShieldUsed = emergencyShieldUsed,
             talentChoices = talentChoices,
             invulnerableTimer = if (damaged) s.invulnerableDuration else s.invulnerableTimer,
+            damageFlashTimer = if (damaged) 0.45f else s.damageFlashTimer,
+            hitStopTimer = if (damaged) maxOf(s.hitStopTimer, 0.08f) else s.hitStopTimer,
             floatingTexts = floatingTexts,
             particles = particles,
             shakeAmount = shake

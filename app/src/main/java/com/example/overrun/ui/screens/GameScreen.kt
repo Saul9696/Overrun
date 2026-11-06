@@ -36,6 +36,12 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.example.overrun.game.BOSS_DEATH_SECONDS
+import com.example.overrun.game.Blast
+import com.example.overrun.game.BlastKind
+import com.example.overrun.game.Boss
+import com.example.overrun.game.ParticleShape
+import com.example.overrun.ui.components.withLayerAlpha
 import com.example.overrun.ui.components.GameButtonStyle
 import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.draw.clip
@@ -63,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.ui.components.drawSparkShip
-import com.example.overrun.game.Boss
 import com.example.overrun.game.BossLaser
 import com.example.overrun.game.bossSpawnTimeForLevel
 import com.example.overrun.game.BossProjectile
@@ -127,8 +132,6 @@ private data class Meteor(
     val colorSlot: Int
 )
 
-private val bulletColor = Color(0xFFFFF176)
-private val piercingBulletColor = Color(0xFFCE93D8)
 
 @Composable
 fun GameScreen(
@@ -348,14 +351,16 @@ fun GameScreen(
             }
 
             if (state.boss != null) {
-                drawBoss(state.boss, state.survivalTimeSec, state.currentLevel)
+                drawBoss(state.boss, state.survivalTimeSec, state.currentLevel, state.bossHitFlashTimer)
             }
 
             if (state.bossDeathTimer > 0f) {
-                drawBossDeath(
+                drawBossWreck(
                     state.bossDeathXFraction,
                     state.bossDeathYFraction,
-                    state.bossDeathTimer
+                    state.bossDeathTimer,
+                    state.survivalTimeSec,
+                    state.currentLevel
                 )
             }
 
@@ -381,7 +386,13 @@ fun GameScreen(
                 )
             }
 
-            drawPlayer(state.playerXFraction, state.playerYFraction, state.invulnerableTimer > 0f, state.survivalTimeSec)
+            drawPlayer(
+                state.playerXFraction,
+                state.playerYFraction,
+                state.invulnerableTimer > 0f && state.bossDeathTimer <= 0f,
+                state.survivalTimeSec,
+                state.muzzleFlashTimer
+            )
 
             if (state.shieldTimer > 0f) {
                 val shieldCenter = Offset(
@@ -409,6 +420,12 @@ fun GameScreen(
             for (particle in state.particles) {
                 drawParticle(particle)
             }
+
+            for (blast in state.blasts) {
+                drawBlast(blast)
+            }
+
+            drawCombatOverlays(state)
 
             textPaint.textSize = 15.dp.toPx() * 1.2f
             for (text in state.floatingTexts) {
@@ -1124,38 +1141,129 @@ private fun DrawScope.drawPlanet(
     }
 }
 
-private fun DrawScope.drawPlayer(xFraction: Float, yFraction: Float, invulnerable: Boolean, time: Float) {
+private fun DrawScope.drawPlayer(
+    xFraction: Float,
+    yFraction: Float,
+    invulnerable: Boolean,
+    time: Float,
+    muzzleFlash: Float
+) {
     if (invulnerable && (time * 12f).toInt() % 2 == 0) return
-    val bob = sin(time * 2.6f) * size.height * 0.002f
-    drawSparkShip(
-        cx = xFraction * size.width,
-        cy = yFraction * size.height + bob,
-        unit = EntitySize.PLAYER_WIDTH * size.width * 1.05f,
-        time = time
-    )
+    val unit = EntitySize.PLAYER_WIDTH * size.width * 1.05f
+    val flash = (muzzleFlash / 0.07f).coerceIn(0f, 1f)
+    val cx = xFraction * size.width
+    val cy = yFraction * size.height + sin(time * 2.6f) * size.height * 0.002f + flash * unit * 0.05f
+    drawSparkShip(cx = cx, cy = cy, unit = unit, time = time)
+    if (flash > 0f) {
+        val nose = Offset(cx, cy - unit * 1.32f)
+        drawCircle(Color(0xFFFFC56B).copy(alpha = 0.4f * flash), unit * 0.34f * (0.7f + flash * 0.5f), nose)
+        drawCircle(Color.White.copy(alpha = 0.9f * flash), unit * 0.12f, nose)
+    }
 }
 
 private fun DrawScope.drawParticle(particle: Particle) {
     val life = (1f - particle.ageSec / particle.lifetimeSec).coerceIn(0f, 1f)
+    val center = Offset(particle.xFraction * size.width, particle.yFraction * size.height)
+    val color = Color(particle.color)
+    when (particle.shape) {
+        ParticleShape.DOT -> drawCircle(
+            color = color.copy(alpha = life),
+            radius = 2.dp.toPx() + 3.dp.toPx() * life,
+            center = center
+        )
+        ParticleShape.SPARK -> drawLine(
+            color = color.copy(alpha = life),
+            start = center,
+            end = center - Offset(particle.vx * size.width * 0.05f, particle.vy * size.height * 0.05f),
+            strokeWidth = 1.5.dp.toPx() + 1.dp.toPx() * life,
+            cap = StrokeCap.Round
+        )
+        ParticleShape.SHARD -> {
+            val s = 5.dp.toPx() * particle.size
+            rotate(particle.ageSec * particle.spin * 57f, pivot = center) {
+                val shard = Path().apply {
+                    moveTo(center.x, center.y - s)
+                    lineTo(center.x + s * 0.8f, center.y + s * 0.5f)
+                    lineTo(center.x - s * 0.55f, center.y + s * 0.8f)
+                    close()
+                }
+                drawPath(shard, color.copy(alpha = life.coerceAtMost(0.5f) * 2f))
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCombatOverlays(state: GameState) {
+    val damage = (state.damageFlashTimer / 0.45f).coerceIn(0f, 1f)
+    val critical = state.playerHealth == 1 && state.bossDeathTimer <= 0f
+    val warning = if (critical && !state.reduceMotion) 0.16f + 0.09f * sin(state.survivalTimeSec * 6f) else 0f
+    val edge = (damage * 0.55f).coerceAtLeast(warning)
+    if (edge > 0f) {
+        drawRect(
+            brush = Brush.radialGradient(
+                0.45f to Color.Transparent,
+                1f to Color(0xFFFF1F2E).copy(alpha = edge),
+                center = center,
+                radius = size.maxDimension * 0.62f
+            )
+        )
+    }
+    if (state.bossDeathTimer in 0.01f..0.45f && !state.reduceMotion) {
+        val flash = ((state.bossDeathTimer - 0.05f) / 0.4f).coerceIn(0f, 1f)
+        drawRect(Color(0xFFFFF1D8).copy(alpha = flash * 0.6f))
+    }
+}
+
+private fun DrawScope.drawBlast(blast: Blast) {
+    val progress = (blast.ageSec / blast.lifetimeSec).coerceIn(0f, 1f)
+    val center = Offset(blast.xFraction * size.width, blast.yFraction * size.height)
+    val color = Color(blast.color)
+    val grow = 1f - (1f - progress) * (1f - progress)
+    val radius = blast.radius * size.width * (0.3f + 0.7f * grow)
+    val fade = 1f - progress
+    if (blast.kind == BlastKind.RING) {
+        drawCircle(
+            color = color.copy(alpha = 0.75f * fade),
+            radius = radius,
+            center = center,
+            style = Stroke(width = (radius * 0.1f * fade).coerceAtLeast(1f))
+        )
+        return
+    }
     drawCircle(
-        color = Color(particle.color).copy(alpha = life),
-        radius = 2.dp.toPx() + 3.dp.toPx() * life,
-        center = Offset(particle.xFraction * size.width, particle.yFraction * size.height)
+        brush = Brush.radialGradient(
+            0f to Color.White.copy(alpha = fade),
+            0.32f to Color(0xFFFFD98A).copy(alpha = 0.95f * fade),
+            0.68f to color.copy(alpha = 0.7f * fade),
+            1f to color.copy(alpha = 0f),
+            center = center,
+            radius = radius
+        ),
+        radius = radius,
+        center = center
     )
 }
 
 private fun DrawScope.drawBullet(xFraction: Float, yFraction: Float, piercing: Boolean) {
     val w = size.width
     val h = size.height
-    drawRoundRect(
-        color = if (piercing) piercingBulletColor else bulletColor,
-        topLeft = Offset(
-            (xFraction - EntitySize.BULLET_WIDTH / 2f) * w,
-            (yFraction - EntitySize.BULLET_HEIGHT / 2f) * h
-        ),
-        size = Size(EntitySize.BULLET_WIDTH * w, EntitySize.BULLET_HEIGHT * h),
-        cornerRadius = CornerRadius(EntitySize.BULLET_WIDTH * w / 2f)
-    )
+    val cx = xFraction * w
+    val cy = yFraction * h
+    val half = EntitySize.BULLET_WIDTH * w * 0.32f
+    val length = EntitySize.BULLET_HEIGHT * h
+    val top = cy - length * 0.5f
+    val glow = if (piercing) Color(0xFF5CE1FF) else Color(0xFFFFB347)
+    drawOval(glow.copy(alpha = 0.22f), Offset(cx - half * 2.3f, top - half), Size(half * 4.6f, length * 0.8f))
+    val bolt = Path().apply {
+        moveTo(cx, top)
+        quadraticTo(cx + half, top + half * 1.3f, cx + half * 0.72f, top + length * 0.34f)
+        lineTo(cx, top + length)
+        lineTo(cx - half * 0.72f, top + length * 0.34f)
+        quadraticTo(cx - half, top + half * 1.3f, cx, top)
+        close()
+    }
+    drawPath(bolt, Brush.verticalGradient(listOf(glow, glow.copy(alpha = 0f)), startY = top, endY = top + length))
+    drawOval(Color.White, Offset(cx - half * 0.46f, top + half * 0.3f), Size(half * 0.92f, length * 0.3f))
 }
 
 private fun DrawScope.drawSupplyShip(xFraction: Float, timer: Float, time: Float) {
@@ -1414,32 +1522,17 @@ internal fun DrawScope.drawBossHealthBar(
     }
 }
 
-private fun DrawScope.drawBossDeath(xFraction: Float, yFraction: Float, timer: Float) {
-    val progress = (1f - timer / 0.9f).coerceIn(0f, 1f)
-    val cx = xFraction * size.width
-    val cy = yFraction * size.height
-    val base = minOf(size.width, size.height) * 0.06f
-    val center = Offset(cx, cy)
-
-    drawCircle(
-        color = Color.White.copy(alpha = (1f - progress) * 0.85f),
-        radius = base * (1f + progress * 1.2f),
-        center = center
+/** The boss hull during its break-up: shuddering, sinking and burning away. */
+private fun DrawScope.drawBossWreck(xFraction: Float, yFraction: Float, timer: Float, time: Float, level: Int) {
+    val progress = (1f - timer / BOSS_DEATH_SECONDS).coerceIn(0f, 1f)
+    val judder = (0.002f + progress * 0.006f)
+    val hull = Boss(
+        xFraction = xFraction + sin(time * 71f) * judder,
+        yFraction = yFraction + progress * progress * 0.05f + cos(time * 57f) * judder * 0.5f
     )
-    drawCircle(
-        color = Color(0xFFFF7043).copy(alpha = (1f - progress) * 0.6f),
-        radius = base * (0.8f + progress * 0.6f),
-        center = center
-    )
-    repeat(3) { i ->
-        val p = ((progress + i * 0.18f) % 1f)
-        val radius = base * (0.5f + p * 3.2f)
-        drawCircle(
-            color = Color(0xFFFFD54F).copy(alpha = (1f - p) * 0.7f),
-            radius = radius,
-            center = center,
-            style = Stroke(width = base * 0.12f * (1f - p) + 1f)
-        )
+    val fade = (timer / 0.5f).coerceIn(0f, 1f)
+    withLayerAlpha(fade) {
+        drawBoss(hull, time, level, hitFlash = 0.04f * (1f + sin(time * 40f)), showHealth = false)
     }
 }
 

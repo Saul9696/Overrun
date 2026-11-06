@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import com.example.overrun.R
+import kotlin.random.Random
 
 class SoundManager(private val context: Context) {
     private val soundPool: SoundPool
@@ -67,18 +68,20 @@ class SoundManager(private val context: Context) {
         bossMusicPlayer?.setVolume(vol, vol)
     }
 
-    private fun playSfx(id: Int, vol: Float = 1f) {
+    private fun playSfx(id: Int, vol: Float = 1f, pitchVariation: Float = 0f) {
         if (muted || paused) return
         val scaled = (vol * sfxVolume).coerceIn(0f, 1f)
         if (scaled <= 0f) return
-        soundPool.play(id, scaled, scaled, 1, 0, 1f)
+        val rate = 1f + (Random.nextFloat() * 2f - 1f) * pitchVariation
+        soundPool.play(id, scaled, scaled, 1, 0, rate)
     }
 
-    fun shoot() = playSfx(shootId, 0.42f)
-    fun hit() = playSfx(hitId, 0.35f)
-    fun explosion() = playSfx(explosionId, 0.5f)
+    fun shoot() = playSfx(shootId, 0.42f, 0.05f)
+    fun hit() = playSfx(hitId, 0.35f, 0.12f)
+    fun explosion() = playSfx(explosionId, 0.5f, 0.08f)
+    fun smallExplosion() = playSfx(explosionId, 0.26f, 0.18f)
     fun powerup() = playSfx(powerupId, 0.4f)
-    fun bossHit() = playSfx(bossHitId, 0.4f)
+    fun bossHit() = playSfx(bossHitId, 0.4f, 0.1f)
     fun victory() = playSfx(victoryId, 0.8f)
 
     private fun createMusicPlayer(resId: Int): MediaPlayer? {

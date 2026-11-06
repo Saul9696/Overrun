@@ -227,7 +227,13 @@ private fun bossPalette(level: Int): BossPalette = when (level) {
     else -> BossPalette(Color(0xFFFF4B3E), Color(0xFFFFE9B0))
 }
 
-internal fun DrawScope.drawBoss(boss: Boss, survivalTime: Float, level: Int) {
+internal fun DrawScope.drawBoss(
+    boss: Boss,
+    survivalTime: Float,
+    level: Int,
+    hitFlash: Float = 0f,
+    showHealth: Boolean = true
+) {
     val w = size.width
     val h = size.height
     val cx = boss.xFraction * w
@@ -262,7 +268,20 @@ internal fun DrawScope.drawBoss(boss: Boss, survivalTime: Float, level: Int) {
     if (level < 5) drawBossCore(center, bw * 0.12f, palette, pulse, charge, survivalTime)
     else drawChargeRings(center, bw * 0.16f, palette, charge, survivalTime)
 
-    drawBossHealthBar(cx, cy, bw, bh, boss)
+    if (hitFlash > 0f) {
+        val strength = (hitFlash / 0.09f).coerceIn(0f, 1f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.6f * strength), Color.Transparent),
+                center = center,
+                radius = bw * 0.95f
+            ),
+            radius = bw * 0.95f,
+            center = center
+        )
+    }
+
+    if (showHealth) drawBossHealthBar(cx, cy, bw, bh, boss)
 }
 
 private fun DrawScope.drawBossCore(

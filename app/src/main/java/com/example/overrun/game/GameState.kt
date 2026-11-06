@@ -62,6 +62,8 @@ data class FloatingText(
     val ageSec: Float = 0f
 )
 
+enum class ParticleShape { DOT, SPARK, SHARD }
+
 data class Particle(
     val xFraction: Float,
     val yFraction: Float,
@@ -69,8 +71,27 @@ data class Particle(
     val vy: Float,
     val lifetimeSec: Float,
     val ageSec: Float = 0f,
-    val color: Long = 0xFFFFB74D
+    val color: Long = 0xFFFFB74D,
+    val shape: ParticleShape = ParticleShape.DOT,
+    val size: Float = 1f,
+    val spin: Float = 0f
 )
+
+enum class BlastKind { FIREBALL, RING }
+
+/** A short-lived explosion effect. [radius] is a fraction of the screen width. */
+data class Blast(
+    val xFraction: Float,
+    val yFraction: Float,
+    val radius: Float,
+    val lifetimeSec: Float,
+    val color: Long,
+    val kind: BlastKind = BlastKind.FIREBALL,
+    val ageSec: Float = 0f
+)
+
+/** How long a destroyed boss takes to break apart before the level ends. */
+const val BOSS_DEATH_SECONDS = 2.4f
 
 enum class BossPhase {
     ENTERING, PATROL
@@ -185,6 +206,12 @@ data class GameState(
     val bossWarningTimer: Float = 0f,
     val bombFlashTimer: Float = 0f,
     val shakeAmount: Float = 0f,
+    val hitStopTimer: Float = 0f,
+    val muzzleFlashTimer: Float = 0f,
+    val damageFlashTimer: Float = 0f,
+    val bossHitFlashTimer: Float = 0f,
+    val bossChainTimer: Float = 0f,
+    val blasts: List<Blast> = emptyList(),
     val floatingTexts: List<FloatingText> = emptyList(),
     val particles: List<Particle> = emptyList()
 )
