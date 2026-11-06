@@ -13,13 +13,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import com.example.overrun.ui.components.HandPose
 import com.example.overrun.ui.components.LanternGlow
 import com.example.overrun.ui.components.ScarfOrange
 import com.example.overrun.ui.components.drawDreadnought
+import com.example.overrun.ui.components.drawHand
 import com.example.overrun.ui.components.drawKadeBust
 import com.example.overrun.ui.components.drawMiraBust
 import com.example.overrun.ui.components.drawOverrunShip
 import com.example.overrun.ui.components.drawScarfRibbon
+import com.example.overrun.ui.components.drawSleeve
 import com.example.overrun.ui.components.drawSparkShip
 import com.example.overrun.ui.components.inUnits
 import com.example.overrun.ui.components.mirrored
@@ -38,9 +41,7 @@ internal const val STILL_SCENE_TIME = 8f
 private val Dusk = listOf(Color(0xFF241B5C), Color(0xFF7A3A8C), Color(0xFFE8707A), Color(0xFFFFC27A))
 private val Dread = listOf(Color(0xFF0C0716), Color(0xFF2A0A24), Color(0xFF6E1420), Color(0xFFB8391F))
 
-private val MiraCloth = Color(0xFF6E6A5E)
-private val KadeCloth = Color(0xFF2E3833)
-private val HandSkin = Color(0xFFC99476)
+private val MiraCloth = Color(0xFF6E5A6C)
 
 /** Where the camera is: tilt plus a slow drift and push-in. Nearer layers respond more. */
 private class StoryCamera(val x: Float, val y: Float, val push: Float)
@@ -545,48 +546,54 @@ private fun DrawScope.drawPromiseScene(time: Float, camera: StoryCamera) {
         drawPath(door, Color(0xFFF8DFC0), style = Stroke(w * 0.02f))
     }
 
-    val tie = easeOut(progress(time, 0.6f, 3.4f))
+    val tie = easeOut(progress(time, 0.5f, 3f))
     layer(camera, 0.1f) {
         val warm = Color(0xFFFFC98A)
         val ember = Color(0xFFFF7A4A)
-        val kadeX = w * 0.7f
+        val unit = w * 0.116f
+        val kadeX = w * 0.735f
         val kadeY = h * 0.25f
-        val miraX = w * 0.3f
-        val miraY = h * 0.385f
-        val unit = w * 0.128f
+        val miraX = w * 0.285f
+        val miraY = h * 0.285f
         val breathe = sin(time * 1.1f) * h * 0.0012f
-        val bow = tie * 6f
+        val settle = sin(time * 1.6f) * unit * 0.02f
 
-        drawKadeBust(kadeX, kadeY + breathe, unit, faceRight = false, rim = ember, degrees = -14f - bow)
-
-        // Her scarf, now wrapped around his neck.
-        val neck = Offset(kadeX + unit * 0.42f, kadeY + unit * 1.34f)
-        drawOval(
-            brush = Brush.verticalGradient(listOf(ScarfOrange, Color(0xFF8E3C16)), startY = neck.y - unit * 0.3f, endY = neck.y + unit * 0.4f),
-            topLeft = Offset(neck.x - unit * 0.86f * tie, neck.y - unit * 0.3f),
-            size = Size(unit * 1.72f * tie, unit * 0.68f)
+        drawKadeBust(
+            kadeX,
+            kadeY + breathe,
+            unit,
+            faceRight = false,
+            rim = ember,
+            time = time,
+            headDegrees = 8f + tie * 5f,
+            scarf = tie
         )
-        withLayerAlpha(tie) {
-            drawScarfRibbon(neck + Offset(-unit * 0.5f, unit * 0.2f), -unit * 0.12f, unit * 1.9f, unit * 0.42f, time * 0.3f, wave = unit * 0.06f)
-        }
+
+        // Both of her hands at his collar, finishing the knot.
+        val knot = Offset(kadeX - unit * 0.34f, kadeY + unit * 1.82f)
+        val farShoulder = Offset(miraX + unit * 0.3f, miraY + unit * 2.1f)
+        val farElbow = Offset(miraX + unit * 1.7f, miraY + unit * 3.5f)
+        val farWrist = knot + Offset(-unit * 0.86f, -unit * 0.12f)
+        drawSleeve(farShoulder, farElbow, farWrist, unit * 0.86f, lerp(MiraCloth, Color.Black, 0.4f))
+        drawHand(farWrist, -8f, unit * 0.3f, HandPose.GRIP)
 
         drawMiraBust(
             miraX,
             miraY + breathe * 1.3f,
-            unit * 0.8f,
+            unit * 0.95f,
             faceRight = true,
             rim = warm,
             time = time,
-            degrees = 4f,
+            headDegrees = 12f,
             eyesClosed = true,
             tear = progress(time, 2f, 4f)
         )
 
-        val hand = neck + Offset(-unit * 0.9f + sin(time * 1.6f) * unit * 0.02f, unit * 0.28f)
-        val elbow = Offset(miraX + unit * 1.0f, miraY + unit * 1.9f)
-        drawLine(MiraCloth, Offset(miraX + unit * 0.1f, miraY + unit * 1.75f), elbow, strokeWidth = unit * 0.36f, cap = StrokeCap.Round)
-        drawLine(MiraCloth, elbow, hand, strokeWidth = unit * 0.3f, cap = StrokeCap.Round)
-        drawOval(HandSkin, hand - Offset(unit * 0.2f, unit * 0.13f), Size(unit * 0.4f, unit * 0.26f))
+        val nearShoulder = Offset(miraX - unit * 0.44f, miraY + unit * 2.14f)
+        val nearElbow = Offset(miraX + unit * 0.9f, miraY + unit * 3.95f)
+        val nearWrist = knot + Offset(-unit * 0.92f, unit * 0.62f + settle)
+        drawSleeve(nearShoulder, nearElbow, nearWrist, unit * 1f, MiraCloth, warm)
+        drawHand(nearWrist, -24f, unit * 0.32f, HandPose.GRIP)
     }
     drawEmbers(time, 12, 0.22f)
 }
@@ -664,15 +671,17 @@ private fun DrawScope.drawLookingBackScene(time: Float, camera: StoryCamera) {
     }
 
     layer(camera, 0.13f) {
-        val head = Offset(w * 0.2f, h * 0.405f)
-        val unit = w * 0.135f
+        val head = Offset(w * 0.205f, h * 0.39f)
+        val unit = w * 0.128f
         val glow = Color(0xFFFFB08A)
         softGlow(Offset(w * 0.12f, h * 0.68f), w * 0.46f, LanternGlow, 0.3f)
-        drawMiraBust(head.x, head.y, unit, faceRight = true, rim = glow, time = time, degrees = -3f, tear = 1f)
-        val glass = Offset(w * 0.45f, h * 0.45f)
-        drawLine(MiraCloth, Offset(head.x + unit * 0.6f, head.y + unit * 2.4f), glass + Offset(-w * 0.012f, w * 0.03f), strokeWidth = unit * 0.34f, cap = StrokeCap.Round)
-        drawOval(HandSkin, glass - Offset(unit * 0.15f, unit * 0.24f), Size(unit * 0.3f, unit * 0.46f))
-        drawSkyLantern(w * 0.09f, h * 0.66f, w * 0.034f, 1f)
+        drawMiraBust(head.x, head.y, unit, faceRight = true, rim = glow, time = time, headDegrees = -2f, tear = 1f)
+        val shoulder = Offset(head.x - unit * 0.44f, head.y + unit * 2.14f)
+        val elbow = Offset(head.x + unit * 1.1f, head.y + unit * 3.9f)
+        val wrist = Offset(w * 0.445f, h * 0.475f)
+        drawSleeve(shoulder, elbow, wrist, unit, MiraCloth, glow)
+        drawHand(wrist, -82f, unit * 0.34f, HandPose.OPEN, flip = true)
+        drawSkyLantern(w * 0.07f, h * 0.665f, w * 0.03f, 1f)
     }
 }
 

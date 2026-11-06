@@ -190,7 +190,7 @@ data class GameState(
 )
 
 val storyBubbles = listOf(
-    "On Solenne, the lanterns were lit every evening. Kade and his little sister Mira never missed a single one.",
+    "On Solenne, the lanterns were lit every evening. Kade and Mira never missed a single one.",
     "Then the Overrun came. Black ships, more than the stars. They don't conquer worlds. They swallow them.",
     "Everyone who could still run boarded the last arks. But arks are slow, and someone had to hold the sky.",
     "\u201CBring this back to me. Promise.\u201D Kade promised, knowing it was a promise he might not keep.",
