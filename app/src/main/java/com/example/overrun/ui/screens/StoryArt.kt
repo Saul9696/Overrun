@@ -41,7 +41,7 @@ internal const val STILL_SCENE_TIME = 8f
 private val Dusk = listOf(Color(0xFF241B5C), Color(0xFF7A3A8C), Color(0xFFE8707A), Color(0xFFFFC27A))
 private val Dread = listOf(Color(0xFF0C0716), Color(0xFF2A0A24), Color(0xFF6E1420), Color(0xFFB8391F))
 
-private val MiraCloth = Color(0xFF6E5A6C)
+private val MiraCloth = Color(0xFF94809A)
 
 /** Where the camera is: tilt plus a slow drift and push-in. Nearer layers respond more. */
 private class StoryCamera(val x: Float, val y: Float, val push: Float)
@@ -215,7 +215,7 @@ private fun DrawScope.drawTown(baseY: Float, lit: Float, wall: Color, roof: Colo
 /** Kade or Mira from behind, sitting and looking out, as dark figures against the sky. */
 private fun DrawScope.drawSitterFromBehind(cx: Float, baseY: Float, unit: Float, time: Float, mira: Boolean) {
     inUnits(cx, baseY, unit) {
-        val cloth = if (mira) Color(0xFF3A3540) else Color(0xFF1E2028)
+        val cloth = if (mira) Color(0xFF94809A) else Color(0xFF66745C)
         val torso = Path().apply {
             moveTo(-0.2f, -1.86f)
             quadraticTo(-0.72f, -1.76f, -0.78f, -1.2f)
@@ -225,10 +225,10 @@ private fun DrawScope.drawSitterFromBehind(cx: Float, baseY: Float, unit: Float,
             quadraticTo(0.72f, -1.76f, 0.2f, -1.86f)
             close()
         }
-        drawPath(torso, Brush.verticalGradient(listOf(cloth, Color(0xFF0E0A1A)), startY = -1.9f, endY = 0f))
+        drawPath(torso, Brush.verticalGradient(listOf(cloth, lerp(cloth, Color(0xFF2B1A4E), 0.65f)), startY = -1.9f, endY = 0f))
         drawLine(LanternGlow.copy(alpha = 0.5f), Offset(0.2f, -1.86f), Offset(0.74f, -1.4f), strokeWidth = 0.05f, cap = StrokeCap.Round)
         if (mira) {
-            drawOval(Color(0xFF16302F), Offset(-0.4f, -2.64f), Size(0.8f, 0.92f))
+            drawOval(Color(0xFF8E4426), Offset(-0.4f, -2.64f), Size(0.8f, 0.92f))
             drawPath(
                 Path().apply {
                     moveTo(-0.4f, -2.2f)
@@ -237,13 +237,13 @@ private fun DrawScope.drawSitterFromBehind(cx: Float, baseY: Float, unit: Float,
                     quadraticTo(0.5f, -1.4f, 0.4f, -2.2f)
                     close()
                 },
-                Color(0xFF16302F)
+                Color(0xFF8E4426)
             )
             drawOval(ScarfOrange, Offset(-0.46f, -1.96f), Size(0.92f, 0.24f))
             drawScarfRibbon(Offset(-0.3f, -1.84f), -1.2f, 0.46f, 0.2f, time * 0.5f, wave = 0.14f)
         } else {
-            drawOval(Color(0xFF17110F), Offset(-0.42f, -2.72f), Size(0.84f, 0.96f))
-            drawRect(Color(0xFF17110F), Offset(-0.18f, -1.92f), Size(0.36f, 0.18f))
+            drawOval(Color(0xFF6B4228), Offset(-0.42f, -2.72f), Size(0.84f, 0.96f))
+            drawRect(Color(0xFF6B4228), Offset(-0.18f, -1.92f), Size(0.36f, 0.18f))
         }
     }
 }
@@ -548,8 +548,8 @@ private fun DrawScope.drawPromiseScene(time: Float, camera: StoryCamera) {
 
     val tie = easeOut(progress(time, 0.5f, 3f))
     layer(camera, 0.1f) {
-        val warm = Color(0xFFFFC98A)
-        val ember = Color(0xFFFF7A4A)
+        val warm = Color(0xFFFFE2B8)
+        val ember = Color(0xFFFFB08A)
         val unit = w * 0.116f
         val kadeX = w * 0.735f
         val kadeY = h * 0.25f
@@ -574,7 +574,7 @@ private fun DrawScope.drawPromiseScene(time: Float, camera: StoryCamera) {
         val farShoulder = Offset(miraX + unit * 0.3f, miraY + unit * 2.1f)
         val farElbow = Offset(miraX + unit * 1.7f, miraY + unit * 3.5f)
         val farWrist = knot + Offset(-unit * 0.86f, -unit * 0.12f)
-        drawSleeve(farShoulder, farElbow, farWrist, unit * 0.86f, lerp(MiraCloth, Color.Black, 0.4f))
+        drawSleeve(farShoulder, farElbow, farWrist, unit * 0.86f, lerp(MiraCloth, Color.Black, 0.22f))
         drawHand(farWrist, -8f, unit * 0.3f, HandPose.GRIP)
 
         drawMiraBust(
