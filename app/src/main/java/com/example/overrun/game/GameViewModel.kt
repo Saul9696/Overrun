@@ -105,6 +105,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         largeHudText = state.largeHudText
     )
 
+    fun onLaunch() {
+        soundManager.powerup()
+        vibrate(40)
+    }
+
     fun onStartGame() {
         state = withUserPrefs(
             GameState(
