@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextLayoutResult
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.overrun.game.StoryPage
 import com.example.overrun.game.storyBubbles
 import com.example.overrun.ui.components.LocalReduceMotion
 import kotlin.math.min
@@ -73,17 +75,28 @@ private val SceneLocations = listOf(
 )
 private val SceneSpeakers = listOf("SOLENNE", "SOLENNE", "SOLENNE", "MIRA", "MIRA", "KADE")
 
+val introPages: List<StoryPage> = storyBubbles.mapIndexed { i, text ->
+    StoryPage(SceneTitles[i], SceneLocations[i], SceneSpeakers[i], text)
+}
+
 private const val MS_PER_LETTER = 26
 
 @Composable
 fun StoryScreen(
     bubbleIndex: Int,
-    bubbleCount: Int,
+    pages: List<StoryPage>,
     onNext: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    finalHint: String = "TAP TO START",
+    skipLabel: String = "SKIP INTRO",
+    drawScene: DrawScope.(index: Int, time: Float, tiltX: Float, tiltY: Float) -> Unit = { index, time, x, y ->
+        drawStoryScene(index, time, x, y)
+    }
 ) {
+    val bubbleCount = pages.size
+    val page = pages[bubbleIndex]
     val reduceMotion = LocalReduceMotion.current
-    val text = storyBubbles[bubbleIndex]
+    val text = page.text
 
     var sceneTime by remember(bubbleIndex) { mutableFloatStateOf(0f) }
     var tiltX by remember { mutableFloatStateOf(0f) }
@@ -154,7 +167,7 @@ fun StoryScreen(
                 .fillMaxSize()
                 .graphicsLayer { alpha = sceneAlpha.value }
         ) {
-            drawStoryScene(bubbleIndex, sceneTime, tiltX, tiltY)
+            drawScene(bubbleIndex, sceneTime, tiltX, tiltY)
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -169,7 +182,7 @@ fun StoryScreen(
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            StoryHeader(bubbleIndex = bubbleIndex, bubbleCount = bubbleCount)
+            StoryHeader(page = page, bubbleIndex = bubbleIndex, bubbleCount = bubbleCount)
 
             Column(
                 modifier = Modifier
@@ -180,6 +193,8 @@ fun StoryScreen(
                 DialoguePanel(
                     bubbleIndex = bubbleIndex,
                     bubbleCount = bubbleCount,
+                    speaker = page.speaker,
+                    finalHint = finalHint,
                     text = text,
                     visibleLetters = { letters.value.toInt() }
                 )
@@ -202,7 +217,7 @@ fun StoryScreen(
                         modifier = Modifier.height(44.dp)
                     ) {
                         Text(
-                            text = "SKIP INTRO",
+                            text = skipLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.6.sp
@@ -217,7 +232,7 @@ fun StoryScreen(
 }
 
 @Composable
-private fun StoryHeader(bubbleIndex: Int, bubbleCount: Int) {
+private fun StoryHeader(page: StoryPage, bubbleIndex: Int, bubbleCount: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -235,7 +250,7 @@ private fun StoryHeader(bubbleIndex: Int, bubbleCount: Int) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = SceneTitles.getOrElse(bubbleIndex) { "LOG" },
+                    text = page.title,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
@@ -244,7 +259,7 @@ private fun StoryHeader(bubbleIndex: Int, bubbleCount: Int) {
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = SceneLocations.getOrElse(bubbleIndex) { "UNKNOWN" },
+                text = page.location,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
@@ -273,11 +288,12 @@ private fun StoryHeader(bubbleIndex: Int, bubbleCount: Int) {
 private fun DialoguePanel(
     bubbleIndex: Int,
     bubbleCount: Int,
+    speaker: String,
+    finalHint: String,
     text: String,
     visibleLetters: () -> Int
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val speaker = SceneSpeakers.getOrElse(bubbleIndex) { "SOLENNE" }
     val longRead = text.length > 220
     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -337,7 +353,7 @@ private fun DialoguePanel(
                     text = if (bubbleIndex < bubbleCount - 1) {
                         "TAP TO CONTINUE"
                     } else {
-                        "TAP TO START"
+                        finalHint
                     },
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,

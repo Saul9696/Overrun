@@ -27,6 +27,10 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import com.example.overrun.game.GamePhase
 import com.example.overrun.game.GameViewModel
+import com.example.overrun.game.endingPages
+import com.example.overrun.ui.screens.EndCard
+import com.example.overrun.ui.screens.drawEndingScene
+import com.example.overrun.ui.screens.introPages
 import com.example.overrun.ui.screens.GameOverScreen
 import com.example.overrun.ui.screens.GameScreen
 import com.example.overrun.ui.screens.LevelCompleteScreen
@@ -80,7 +84,7 @@ private fun OverrunApp(viewModel: GameViewModel) {
             when (state.phase) {
                 GamePhase.STORY -> StoryScreen(
                     bubbleIndex = state.storyBubbleIndex,
-                    bubbleCount = com.example.overrun.game.storyBubbles.size,
+                    pages = introPages,
                     onNext = viewModel::onAdvanceStory,
                     onSkip = viewModel::onSkipStory
                 )
@@ -147,9 +151,23 @@ private fun OverrunApp(viewModel: GameViewModel) {
                     stars = state.earnedStars,
                     hasNextLevel = state.currentLevel < 5,
                     onNextLevel = viewModel::onNextLevel,
+                    onContinueEnding = viewModel::onStartEnding,
                     onRetry = viewModel::onRetry,
                     onMainMenu = viewModel::onMainMenu
                 )
+                GamePhase.ENDING -> if (state.storyBubbleIndex < endingPages.size) {
+                    StoryScreen(
+                        bubbleIndex = state.storyBubbleIndex,
+                        pages = endingPages,
+                        onNext = viewModel::onAdvanceEnding,
+                        onSkip = viewModel::onSkipEnding,
+                        finalHint = "TAP TO CONTINUE",
+                        skipLabel = "SKIP",
+                        drawScene = { index, time, x, y -> drawEndingScene(index, time, x, y) }
+                    )
+                } else {
+                    EndCard(onMainMenu = viewModel::onBackToStart)
+                }
                 GamePhase.GAME_OVER -> GameOverScreen(
                     level = state.currentLevel,
                     score = state.score,

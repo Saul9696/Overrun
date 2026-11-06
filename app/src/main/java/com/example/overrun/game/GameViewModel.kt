@@ -283,6 +283,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun onStartEnding() {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        state = state.copy(phase = GamePhase.ENDING, storyBubbleIndex = 0)
+    }
+
+    fun onAdvanceEnding() {
+        state = state.copy(storyBubbleIndex = minOf(state.storyBubbleIndex + 1, endingPages.size))
+    }
+
+    fun onSkipEnding() {
+        state = state.copy(storyBubbleIndex = endingPages.size)
+    }
+
     fun onToggleMute() {
         soundManager.toggleMute()
         prefs.edit().putBoolean("sound_muted", soundManager.muted).apply()

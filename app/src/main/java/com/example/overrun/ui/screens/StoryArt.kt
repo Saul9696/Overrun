@@ -41,12 +41,12 @@ internal const val STILL_SCENE_TIME = 8f
 private val Dusk = listOf(Color(0xFF241B5C), Color(0xFF7A3A8C), Color(0xFFE8707A), Color(0xFFFFC27A))
 private val Dread = listOf(Color(0xFF0C0716), Color(0xFF2A0A24), Color(0xFF6E1420), Color(0xFFB8391F))
 
-private val MiraCloth = Color(0xFF94809A)
+internal val MiraCloth = Color(0xFF94809A)
 
 /** Where the camera is: tilt plus a slow drift and push-in. Nearer layers respond more. */
-private class StoryCamera(val x: Float, val y: Float, val push: Float)
+internal class StoryCamera(val x: Float, val y: Float, val push: Float)
 
-private inline fun DrawScope.layer(camera: StoryCamera, depth: Float, block: DrawScope.() -> Unit) {
+internal inline fun DrawScope.layer(camera: StoryCamera, depth: Float, block: DrawScope.() -> Unit) {
     val zoom = 1f + camera.push * depth
     withTransform({
         translate(camera.x * size.width * depth, camera.y * size.width * depth)
@@ -54,10 +54,10 @@ private inline fun DrawScope.layer(camera: StoryCamera, depth: Float, block: Dra
     }, block)
 }
 
-private fun progress(time: Float, start: Float, end: Float): Float =
+internal fun progress(time: Float, start: Float, end: Float): Float =
     ((time - start) / (end - start)).coerceIn(0f, 1f)
 
-private fun easeOut(value: Float): Float {
+internal fun easeOutCubic(value: Float): Float {
     val inverse = 1f - value
     return 1f - inverse * inverse * inverse
 }
@@ -81,12 +81,14 @@ internal fun DrawScope.drawStoryOverlay(w: Float, h: Float) {
     )
 }
 
+internal fun storyCamera(time: Float, tiltX: Float, tiltY: Float) = StoryCamera(
+    x = tiltX + sin(time * 0.23f) * 0.28f,
+    y = tiltY + sin(time * 0.17f + 1f) * 0.14f,
+    push = easeOutCubic(min(time / 14f, 1f)) * 0.8f
+)
+
 internal fun DrawScope.drawStoryScene(index: Int, time: Float, tiltX: Float, tiltY: Float) {
-    val camera = StoryCamera(
-        x = tiltX + sin(time * 0.23f) * 0.28f,
-        y = tiltY + sin(time * 0.17f + 1f) * 0.14f,
-        push = easeOut(min(time / 14f, 1f)) * 0.8f
-    )
+    val camera = storyCamera(time, tiltX, tiltY)
     when (index) {
         0 -> drawHomeScene(time, camera)
         1 -> drawShadowScene(time, camera)
@@ -101,12 +103,12 @@ internal fun DrawScope.drawStoryScene(index: Int, time: Float, tiltX: Float, til
 // Shared scenery
 // ---------------------------------------------------------------------------------------------
 
-private fun DrawScope.drawSky(colors: List<Color>, bottom: Float) {
+internal fun DrawScope.drawSky(colors: List<Color>, bottom: Float) {
     drawRect(Brush.verticalGradient(colors, startY = 0f, endY = bottom))
     drawRect(colors.last(), topLeft = Offset(0f, bottom), size = Size(size.width, size.height - bottom))
 }
 
-private fun DrawScope.drawStarfield(seed: Int, count: Int, height: Float, alpha: Float, time: Float) {
+internal fun DrawScope.drawStarfield(seed: Int, count: Int, height: Float, alpha: Float, time: Float) {
     val random = Random(seed)
     repeat(count) {
         val x = (random.nextFloat() * 1.4f - 0.2f) * size.width
@@ -119,7 +121,7 @@ private fun DrawScope.drawStarfield(seed: Int, count: Int, height: Float, alpha:
 }
 
 /** A rolling ridge filled down to the bottom of the screen, wider than the screen for parallax. */
-private fun DrawScope.drawRidge(baseY: Float, height: Float, seed: Float, color: Color, bottomColor: Color = color) {
+internal fun DrawScope.drawRidge(baseY: Float, height: Float, seed: Float, color: Color, bottomColor: Color = color) {
     val w = size.width
     val path = Path().apply {
         moveTo(-w * 0.5f, size.height * 1.3f)
@@ -138,7 +140,7 @@ private fun DrawScope.drawRidge(baseY: Float, height: Float, seed: Float, color:
     drawPath(path, Brush.verticalGradient(listOf(color, bottomColor), startY = baseY - height, endY = size.height))
 }
 
-private fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float, color: Color) {
+internal fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float, color: Color) {
     drawOval(color, Offset(cx - width / 2f, cy - width * 0.05f), Size(width, width * 0.1f))
     drawOval(
         color.copy(alpha = color.alpha * 0.8f),
@@ -147,7 +149,7 @@ private fun DrawScope.drawCloud(cx: Float, cy: Float, width: Float, color: Color
     )
 }
 
-private fun DrawScope.drawSkyLantern(x: Float, y: Float, s: Float, alpha: Float) {
+internal fun DrawScope.drawSkyLantern(x: Float, y: Float, s: Float, alpha: Float) {
     softGlow(Offset(x, y), s * 3.6f, LanternGlow, 0.5f * alpha)
     drawRoundRect(
         brush = Brush.verticalGradient(
@@ -161,7 +163,7 @@ private fun DrawScope.drawSkyLantern(x: Float, y: Float, s: Float, alpha: Float)
     )
 }
 
-private fun DrawScope.drawRisingLanterns(time: Float, count: Int, alpha: Float) {
+internal fun DrawScope.drawRisingLanterns(time: Float, count: Int, alpha: Float) {
     val w = size.width
     val h = size.height
     val random = Random(21)
@@ -183,7 +185,7 @@ private fun DrawScope.drawRisingLanterns(time: Float, count: Int, alpha: Float) 
 }
 
 /** Little lit houses along a hillside. [lit] from 0 to 1 is how many windows still glow. */
-private fun DrawScope.drawTown(baseY: Float, lit: Float, wall: Color, roof: Color) {
+internal fun DrawScope.drawTown(baseY: Float, lit: Float, wall: Color, roof: Color) {
     val w = size.width
     val random = Random(5)
     repeat(13) { i ->
@@ -213,7 +215,14 @@ private fun DrawScope.drawTown(baseY: Float, lit: Float, wall: Color, roof: Colo
 }
 
 /** Kade or Mira from behind, sitting and looking out, as dark figures against the sky. */
-private fun DrawScope.drawSitterFromBehind(cx: Float, baseY: Float, unit: Float, time: Float, mira: Boolean) {
+internal fun DrawScope.drawSitterFromBehind(
+    cx: Float,
+    baseY: Float,
+    unit: Float,
+    time: Float,
+    mira: Boolean,
+    scarf: Boolean = true
+) {
     inUnits(cx, baseY, unit) {
         val cloth = if (mira) Color(0xFF94809A) else Color(0xFF66745C)
         val torso = Path().apply {
@@ -239,8 +248,10 @@ private fun DrawScope.drawSitterFromBehind(cx: Float, baseY: Float, unit: Float,
                 },
                 Color(0xFF8E4426)
             )
-            drawOval(ScarfOrange, Offset(-0.46f, -1.96f), Size(0.92f, 0.24f))
-            drawScarfRibbon(Offset(-0.3f, -1.84f), -1.2f, 0.46f, 0.2f, time * 0.5f, wave = 0.14f)
+            if (scarf) {
+                drawOval(ScarfOrange, Offset(-0.46f, -1.96f), Size(0.92f, 0.24f))
+                drawScarfRibbon(Offset(-0.3f, -1.84f), -1.2f, 0.46f, 0.2f, time * 0.5f, wave = 0.14f)
+            }
         } else {
             drawOval(Color(0xFF6B4228), Offset(-0.42f, -2.72f), Size(0.84f, 0.96f))
             drawRect(Color(0xFF6B4228), Offset(-0.18f, -1.92f), Size(0.36f, 0.18f))
@@ -259,7 +270,7 @@ private fun DrawScope.drawSwarm(time: Float, seed: Int, count: Int, top: Float, 
         val y = top + random.nextFloat() * height
         val scale = 0.55f + random.nextFloat() * 0.75f
         val delay = random.nextFloat() * 0.4f
-        val settled = easeOut(((arrive - delay) / 0.6f).coerceIn(0f, 1f))
+        val settled = easeOutCubic(((arrive - delay) / 0.6f).coerceIn(0f, 1f))
         val drop = (1f - settled) * size.height * 0.5f
         val wobble = sin(time * 0.8f + i) * size.width * 0.006f
         drawOverrunShip(size.width * x + wobble, size.height * y - drop, unit * scale, time, i.toFloat())
@@ -270,7 +281,7 @@ private fun DrawScope.drawSwarm(time: Float, seed: Int, count: Int, top: Float, 
 // 1. Home: the last peaceful evening
 // ---------------------------------------------------------------------------------------------
 
-private fun DrawScope.drawHomeScene(time: Float, camera: StoryCamera) {
+internal fun DrawScope.drawHomeScene(time: Float, camera: StoryCamera) {
     val w = size.width
     val h = size.height
     drawSky(Dusk, h * 0.56f)
@@ -306,7 +317,7 @@ private fun DrawScope.drawHomeScene(time: Float, camera: StoryCamera) {
     }
 }
 
-private fun DrawScope.drawGrass(time: Float, baseY: Float, color: Color) {
+internal fun DrawScope.drawGrass(time: Float, baseY: Float, color: Color) {
     val w = size.width
     val random = Random(9)
     repeat(46) {
@@ -323,7 +334,7 @@ private fun DrawScope.drawGrass(time: Float, baseY: Float, color: Color) {
     }
 }
 
-private fun DrawScope.drawFireflies(time: Float) {
+internal fun DrawScope.drawFireflies(time: Float) {
     val w = size.width
     val h = size.height
     val random = Random(31)
@@ -348,14 +359,14 @@ private fun DrawScope.drawFireflies(time: Float) {
 private fun DrawScope.drawShadowScene(time: Float, camera: StoryCamera) {
     val w = size.width
     val h = size.height
-    val dark = easeOut(progress(time, 0.3f, 5f))
+    val dark = easeOutCubic(progress(time, 0.3f, 5f))
     drawSky(Dusk.indices.map { lerp(Dusk[it], Dread[it], dark) }, h * 0.56f)
     layer(camera, 0.015f) {
         drawStarfield(3, 40, h * 0.22f, 0.7f * (1f - dark), time)
         softGlow(Offset(w * 0.68f, h * 0.48f), w * 0.6f, lerp(Color(0xFFFFD79A), Color(0xFFFF5A2A), dark), 0.6f)
     }
     layer(camera, 0.025f) {
-        drawDreadnought(w * 0.5f, h * (0.02f + 0.13f * easeOut(progress(time, 0.5f, 7f))), w * 0.24f, time)
+        drawDreadnought(w * 0.5f, h * (0.02f + 0.13f * easeOutCubic(progress(time, 0.5f, 7f))), w * 0.24f, time)
     }
     layer(camera, 0.04f) {
         drawSwarm(time, 12, 12, 0.08f, 0.2f, w * 0.03f, progress(time, 0.8f, 6f))
@@ -383,18 +394,20 @@ private fun DrawScope.drawShadowScene(time: Float, camera: StoryCamera) {
 // 3. The arks climb while one small ship flies the other way
 // ---------------------------------------------------------------------------------------------
 
-private fun DrawScope.drawArk(cx: Float, cy: Float, unit: Float, time: Float) {
+internal fun DrawScope.drawArk(cx: Float, cy: Float, unit: Float, time: Float, flying: Boolean = true) {
     inUnits(cx, cy, unit) {
-        val plume = 1.4f + 0.14f * sin(time * 19f)
-        softGlow(Offset(0f, 1.5f), 1.7f, LanternGlow, 0.65f)
-        drawPath(
-            polyline(-0.42f, 1.1f, 0.42f, 1.1f, 0.14f, 1.1f + plume * 1.6f, -0.14f, 1.1f + plume * 1.6f, closed = true),
-            Brush.verticalGradient(
-                listOf(Color(0xFFFFF3C4), ScarfOrange.copy(alpha = 0f)),
-                startY = 1.1f,
-                endY = 1.1f + plume * 1.6f
+        if (flying) {
+            val plume = 1.4f + 0.14f * sin(time * 19f)
+            softGlow(Offset(0f, 1.5f), 1.7f, LanternGlow, 0.65f)
+            drawPath(
+                polyline(-0.42f, 1.1f, 0.42f, 1.1f, 0.14f, 1.1f + plume * 1.6f, -0.14f, 1.1f + plume * 1.6f, closed = true),
+                Brush.verticalGradient(
+                    listOf(Color(0xFFFFF3C4), ScarfOrange.copy(alpha = 0f)),
+                    startY = 1.1f,
+                    endY = 1.1f + plume * 1.6f
+                )
             )
-        )
+        }
         mirrored {
             drawPath(
                 Path().apply {
@@ -451,7 +464,7 @@ private fun DrawScope.drawArksScene(time: Float, camera: StoryCamera) {
         drawSwarm(time, 17, 11, 0.03f, 0.16f, w * 0.028f, 1f)
         drawRidge(h * 0.585f, h * 0.03f, 3f, Color(0xFF3A1422))
     }
-    val climb = easeOut(progress(time, 0f, 9f))
+    val climb = easeOutCubic(progress(time, 0f, 9f))
     layer(camera, 0.055f) {
         drawArk(w * 0.2f, h * (0.5f - climb * 0.16f), w * 0.068f, time + 1f)
         drawArk(w * 0.83f, h * (0.54f - climb * 0.13f), w * 0.056f, time + 2f)
@@ -460,7 +473,7 @@ private fun DrawScope.drawArksScene(time: Float, camera: StoryCamera) {
         drawArk(w * 0.46f, h * (0.56f - climb * 0.25f), w * 0.15f, time)
     }
 
-    val sparkT = easeOut(progress(time, 1f, 5.5f))
+    val sparkT = easeOutCubic(progress(time, 1f, 5.5f))
     val sparkX = w * (0.86f - sparkT * 0.1f)
     val sparkY = h * (0.56f - sparkT * 0.3f)
     layer(camera, 0.1f) {
@@ -491,7 +504,7 @@ private fun DrawScope.drawCrowd(time: Float, baseY: Float) {
     }
 }
 
-private fun DrawScope.drawEmbers(time: Float, count: Int, alpha: Float) {
+internal fun DrawScope.drawEmbers(time: Float, count: Int, alpha: Float) {
     val w = size.width
     val h = size.height
     val random = Random(40)
@@ -546,7 +559,7 @@ private fun DrawScope.drawPromiseScene(time: Float, camera: StoryCamera) {
         drawPath(door, Color(0xFFF8DFC0), style = Stroke(w * 0.02f))
     }
 
-    val tie = easeOut(progress(time, 0.5f, 3f))
+    val tie = easeOutCubic(progress(time, 0.5f, 3f))
     layer(camera, 0.1f) {
         val warm = Color(0xFFFFE2B8)
         val ember = Color(0xFFFFB08A)
@@ -616,7 +629,7 @@ private fun DrawScope.drawLookingBackScene(time: Float, camera: StoryCamera) {
         drawRect(Color(0xFF02030A))
         layer(camera, 0.02f) { drawStarfield(18, 70, h * 0.7f, 0.9f, time) }
         layer(camera, 0.035f) {
-            val recede = 1f - easeOut(progress(time, 0f, 12f)) * 0.3f
+            val recede = 1f - easeOutCubic(progress(time, 0f, 12f)) * 0.3f
             val planet = Offset(w * 0.68f, h * 0.36f)
             val planetRadius = w * 0.2f * recede
             softGlow(planet, planetRadius * 1.5f, Color(0xFFFF9A5A), 0.34f)
@@ -732,7 +745,7 @@ private fun DrawScope.drawAloneScene(time: Float, camera: StoryCamera) {
         }
     }
     layer(camera, 0.06f) { drawSwarm(time, 61, 13, 0.21f, 0.14f, w * 0.03f, progress(time, 0f, 4f)) }
-    val rise = easeOut(progress(time, 0.1f, 2.6f))
+    val rise = easeOutCubic(progress(time, 0.1f, 2.6f))
     layer(camera, 0.12f) {
         val y = h * 0.51f + (1f - rise) * h * 0.4f + sin(time * 1.5f) * h * 0.005f
         softGlow(Offset(w * 0.5f, y), w * 0.4f, ScarfOrange, 0.15f)

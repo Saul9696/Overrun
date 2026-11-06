@@ -131,7 +131,7 @@ data class Boss(
 )
 
 enum class GamePhase {
-    STORY, START, LEVEL_SELECT, SETTINGS, PLAYING, LEVEL_COMPLETE, GAME_OVER
+    STORY, START, LEVEL_SELECT, SETTINGS, PLAYING, LEVEL_COMPLETE, GAME_OVER, ENDING
 }
 
 data class GameState(
@@ -214,6 +214,42 @@ data class GameState(
     val blasts: List<Blast> = emptyList(),
     val floatingTexts: List<FloatingText> = emptyList(),
     val particles: List<Particle> = emptyList()
+)
+
+/** One screen of a story sequence. */
+data class StoryPage(val title: String, val location: String, val speaker: String, val text: String)
+
+val endingPages = listOf(
+    StoryPage(
+        "THE LAST LIGHT",
+        "THE SKY ABOVE SOLENNE",
+        "SOLENNE",
+        "The flagship fell, and the sky above Solenne went quiet. Spark's engines went quiet with it."
+    ),
+    StoryPage(
+        "ADRIFT",
+        "SOMEWHERE BETWEEN STARS",
+        "KADE",
+        "He drifted for a long time, with a dying radio, an old scarf, and a promise."
+    ),
+    StoryPage(
+        "A NEW SHORE",
+        "HEARTH HILL, A NEW WORLD",
+        "MIRA",
+        "On a new world, Mira lit a lantern every evening. One for him. She never missed a single one."
+    ),
+    StoryPage(
+        "ONE SMALL LIGHT",
+        "THE SAME EVENING SKY",
+        "MIRA",
+        "Then, one evening, one of the stars began to move."
+    ),
+    StoryPage(
+        "HOME",
+        "HEARTH HILL",
+        "KADE",
+        "\u201CI brought it back.\u201D"
+    )
 )
 
 val storyBubbles = listOf(

@@ -44,6 +44,7 @@ fun LevelCompleteScreen(
     stars: Int,
     hasNextLevel: Boolean,
     onNextLevel: () -> Unit,
+    onContinueEnding: () -> Unit,
     onRetry: () -> Unit,
     onMainMenu: () -> Unit
 ) {
@@ -74,14 +75,14 @@ fun LevelCompleteScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = if (gameWon) "ALL 5 LEVELS CLEARED" else "LEVEL $level",
+                text = if (gameWon) "THE FLAGSHIP IS DESTROYED" else "LEVEL $level",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Medium,
                 color = titleColor.copy(alpha = 0.85f)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = if (gameWon) "YOU WIN!" else "COMPLETE!",
+                text = if (gameWon) "VICTORY" else "COMPLETE!",
                 fontSize = if (gameWon) 48.sp else 42.sp,
                 fontWeight = FontWeight.Bold,
                 color = titleColor.copy(alpha = pulse),
@@ -96,8 +97,9 @@ fun LevelCompleteScreen(
             if (gameWon) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "The sky is clear. Far away, a lantern is still lit.",
+                    text = "The sky is clear. But the promise isn't kept yet.",
                     fontSize = 16.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = Color.White.copy(alpha = 0.85f)
                 )
             }
@@ -143,6 +145,15 @@ fun LevelCompleteScreen(
                 color = Color(0xFFFFCA28)
             )
             Spacer(modifier = Modifier.height(40.dp))
+            if (gameWon) {
+                GameButton(
+                    text = "Continue",
+                    onClick = onContinueEnding,
+                    style = GameButtonStyle.PRIMARY,
+                    modifier = Modifier.width(240.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
             if (hasNextLevel) {
                 GameButton(
                     text = "Next Level",
@@ -155,7 +166,6 @@ fun LevelCompleteScreen(
             GameButton(
                 text = if (gameWon) "Play Again" else "Retry",
                 onClick = onRetry,
-                style = if (hasNextLevel) GameButtonStyle.SECONDARY else GameButtonStyle.PRIMARY,
                 modifier = Modifier.width(240.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
