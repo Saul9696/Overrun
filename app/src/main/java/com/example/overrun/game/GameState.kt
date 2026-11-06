@@ -90,6 +90,11 @@ data class Blast(
     val ageSec: Float = 0f
 )
 
+/** The flagship's lance: half its width as a fraction of the screen, and how long each phase runs. */
+const val LASER_HALF_WIDTH = 0.035f
+const val LASER_CHARGE_SECONDS = 1.6f
+const val LASER_FIRE_SECONDS = 1.7f
+
 /** How long a destroyed boss takes to break apart before the level ends. */
 const val BOSS_DEATH_SECONDS = 2.4f
 

@@ -116,13 +116,11 @@ private data class WindStreak(
     val alpha: Float,
     val thickness: Float,
     val depth: Float,
-    val slant: Float,
     val colorSlot: Int
 )
 private data class Meteor(
     val startX: Float,
     val startY: Float,
-    val angle: Float,
     val travel: Float,
     val length: Float,
     val delay: Float,
@@ -217,7 +215,6 @@ fun GameScreen(
                 alpha = alpha,
                 thickness = thickness,
                 depth = depth,
-                slant = (Random.nextFloat() - 0.5f) * 0.08f,
                 colorSlot = it % 5
             )
         }
@@ -225,11 +222,9 @@ fun GameScreen(
 
     val meteors = remember(state.currentLevel) {
         List(5) { i ->
-            val baseAngle = if (i % 2 == 0) 2.28f else 0.86f
             Meteor(
-                startX = Random.nextFloat() * 1.4f - 0.2f,
+                startX = Random.nextFloat(),
                 startY = Random.nextFloat() * 0.4f - 0.32f,
-                angle = baseAngle + (Random.nextFloat() - 0.5f) * 0.3f,
                 travel = 0.9f + Random.nextFloat() * 0.7f,
                 length = 0.09f + Random.nextFloat() * 0.15f,
                 delay = Random.nextFloat() * 11f,
@@ -365,7 +360,7 @@ fun GameScreen(
             }
 
             if (state.bossLaser.active) {
-                drawBossLaser(state.bossLaser, state.survivalTimeSec)
+                drawBossBeam(state.bossLaser, state.boss, state.survivalTimeSec)
             }
 
             for (proj in state.bossProjectiles) {
@@ -904,10 +899,9 @@ private fun DrawScope.drawWindStreaks(
     val minDim = minOf(w, h)
     for (streak in streaks) {
         val yFraction = (streak.y + time * streak.speed) % 1.15f - 0.075f
-        val sway = sin(time * 0.55f + streak.x * 10f) * (0.003f + streak.depth * 0.02f)
-        val xFraction = wrap01(streak.x + sway - parallaxX * streak.depth * 0.7f)
+        val xFraction = wrap01(streak.x - parallaxX * streak.depth * 0.7f)
         val head = Offset(xFraction * w, yFraction * h)
-        val tail = Offset(head.x + streak.slant * w, head.y - streak.length * h)
+        val tail = Offset(head.x, head.y - streak.length * h)
         val color = when (streak.colorSlot) {
             0 -> Color(theme.starTint)
             1 -> Color(theme.accent)
@@ -952,18 +946,12 @@ private fun DrawScope.drawMeteors(
         if (fade <= 0.01f) continue
 
         val distance = meteor.travel * diagonal * progress
-        val head = Offset(
-            meteor.startX * w + cos(meteor.angle) * distance,
-            meteor.startY * h + sin(meteor.angle) * distance
-        )
+        val head = Offset(meteor.startX * w, meteor.startY * h + distance)
         val margin = minDim * 0.3f
         if (head.x < -margin || head.x > w + margin || head.y < -margin || head.y > h + margin) continue
 
         val trailLength = meteor.length * minDim
-        val tail = Offset(
-            head.x - cos(meteor.angle) * trailLength,
-            head.y - sin(meteor.angle) * trailLength
-        )
+        val tail = Offset(head.x, head.y - trailLength)
         val color = when (meteor.colorSlot) {
             0 -> Color(theme.starTint)
             1 -> Color(theme.accent)
@@ -971,11 +959,6 @@ private fun DrawScope.drawMeteors(
         }
         val thickness = meteor.thickness.dp.toPx()
 
-        drawCircle(
-            color = color.copy(alpha = 0.10f * fade),
-            radius = thickness * 7f,
-            center = head
-        )
         drawLine(
             brush = Brush.linearGradient(
                 colors = listOf(
@@ -1533,96 +1516,6 @@ private fun DrawScope.drawBossWreck(xFraction: Float, yFraction: Float, timer: F
     val fade = (timer / 0.5f).coerceIn(0f, 1f)
     withLayerAlpha(fade) {
         drawBoss(hull, time, level, hitFlash = 0.04f * (1f + sin(time * 40f)), showHealth = false)
-    }
-}
-
-private fun DrawScope.drawBossLaser(laser: BossLaser, time: Float) {
-    val w = size.width
-    val h = size.height
-    val topY = 0f
-    val bottomY = h
-
-    if (laser.firing) {
-        val centerX = laser.xFraction * w
-        val density = 0.5f + 0.5f * sin(time * 7.5f)
-        val flicker = 0.9f + 0.1f * sin(time * 63f)
-        val glowW = (14f + 72f * density).dp.toPx()
-        val beamW = (6f + 28f * density).dp.toPx()
-        val coreW = (1.5f + 6f * density).dp.toPx()
-        val glowAlpha = (0.08f + 0.24f * density) * flicker
-
-        drawRect(
-            color = Color(0xFFFF1744).copy(alpha = glowAlpha),
-            topLeft = Offset(centerX - glowW / 2f, topY),
-            size = Size(glowW, bottomY - topY)
-        )
-        drawRect(
-            color = Color(0xFFFF5252).copy(alpha = (0.30f + 0.45f * density) * flicker),
-            topLeft = Offset(centerX - beamW / 2f, topY),
-            size = Size(beamW, bottomY - topY)
-        )
-        drawRect(
-            color = Color.White.copy(alpha = (0.55f + 0.4f * density) * flicker),
-            topLeft = Offset(centerX - coreW / 2f, topY),
-            size = Size(coreW, bottomY - topY)
-        )
-
-        val sparkLife = 0.25f + 0.75f * density
-        for (i in 0 until 20) {
-            val p = ((time * (0.35f + (i % 6) * 0.09f) + i * 0.137f) % 1f)
-            val spread = (2f + (i % 5) * 2.4f).dp.toPx() * (0.45f + density * 0.8f)
-            val drift = sin(time * 6f + i * 1.9f) * spread * 0.45f
-            val side = if (i % 2 == 0) spread else -spread
-            val px = centerX + drift + side * 0.35f
-            val py = p * h
-            val color = when (i % 3) {
-                0 -> Color.White
-                1 -> Color(0xFFFFEB3B)
-                else -> Color(0xFFFF8A80)
-            }
-            drawCircle(
-                color = color.copy(alpha = (1f - p) * 0.75f * sparkLife),
-                radius = (0.8f + (i % 3) * 1.1f).dp.toPx() * (0.65f + density * 0.7f),
-                center = Offset(px, py)
-            )
-        }
-
-        for (i in 0..2) {
-            val p = ((time * 0.9f + i / 3f) % 1f)
-            drawCircle(
-                color = Color(0xFFFFEB3B).copy(alpha = (1f - p) * 0.75f * density),
-                radius = 5.dp.toPx() * (1f - p * 0.4f),
-                center = Offset(centerX, p * h)
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = (1f - p) * 0.6f * density),
-                radius = 2.dp.toPx(),
-                center = Offset(centerX, p * h)
-            )
-        }
-    } else {
-        val progress = (laser.chargeTimer / 1.6f).coerceIn(0f, 1f)
-        val pulse = 0.65f + 0.35f * sin(time * 18f)
-        val cx = laser.xFraction * w
-        drawRect(color = Color(0xFFFF1744).copy(alpha = progress * 0.22f * pulse),
-            topLeft = Offset(cx - 2.dp.toPx(), topY), size = Size(4.dp.toPx(), bottomY - topY))
-        val chargeY = (time * 1.5f % 1f)
-        drawCircle(
-            color = Color(0xFFFFEB3B).copy(alpha = progress * 0.85f),
-            radius = 5.dp.toPx() * (0.8f + 0.2f * pulse),
-            center = Offset(cx, chargeY * bottomY)
-        )
-        drawCircle(
-            color = Color(0xFFFF5252).copy(alpha = progress * 0.7f * pulse),
-            radius = 10.dp.toPx() * (0.8f + 0.2f * pulse),
-            center = Offset(cx, bottomY - 10.dp.toPx()),
-            style = Stroke(width = 2.dp.toPx())
-        )
-        drawCircle(
-            color = Color(0xFFFF5252).copy(alpha = progress * 0.5f * pulse),
-            radius = 4.dp.toPx() * (0.8f + 0.2f * pulse),
-            center = Offset(cx, bottomY - 10.dp.toPx())
-        )
     }
 }
 

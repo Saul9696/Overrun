@@ -1182,25 +1182,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     chargeTimer = 0f,
                     cooldown = 0f
                 )
+                soundManager.bossHit()
             } else {
                 return s.copy(bossLaser = laser.copy(cooldown = cooldown))
             }
         }
 
+        var shake = s.shakeAmount
         if (!laser.firing) {
             laser = laser.copy(chargeTimer = laser.chargeTimer + deltaSec)
-            if (laser.chargeTimer >= 1.6f) {
+            if (laser.chargeTimer >= LASER_CHARGE_SECONDS) {
                 laser = laser.copy(firing = true, fireTimer = 0f)
+                soundManager.explosion()
+                vibrate(90)
+                shake = maxOf(shake, 1f)
             }
         } else {
             val fireTimer = laser.fireTimer + deltaSec
             laser = laser.copy(fireTimer = fireTimer)
-            if (fireTimer >= 1.7f) {
+            shake = maxOf(shake, 0.2f)
+            if (fireTimer >= LASER_FIRE_SECONDS) {
                 laser = BossLaser()
             }
         }
 
-        return s.copy(bossLaser = laser)
+        return s.copy(bossLaser = laser, shakeAmount = shake)
     }
 
     private fun moveBossProjectiles(s: GameState, deltaSec: Float): GameState {
@@ -1505,8 +1511,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (s.bossLaser.firing) {
-            val laserHalfWidth = 0.035f
-            if (abs(s.playerXFraction - s.bossLaser.xFraction) < laserHalfWidth + EntitySize.PLAYER_WIDTH / 2f) {
+            if (abs(s.playerXFraction - s.bossLaser.xFraction) < LASER_HALF_WIDTH + EntitySize.PLAYER_WIDTH / 2f) {
                 registerHit()
             }
         }
