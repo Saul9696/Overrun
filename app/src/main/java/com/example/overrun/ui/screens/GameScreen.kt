@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -73,7 +78,6 @@ import com.example.overrun.game.PickupType
 import com.example.overrun.game.TalentId
 import com.example.overrun.game.allTalents
 import com.example.overrun.game.themeForLevel
-import com.example.overrun.ui.components.arcadeButton
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -423,7 +427,6 @@ fun GameScreen(
         HUD(
             state = state,
             onTogglePause = onTogglePause,
-            onToggleMute = onToggleMute,
             onUseBomb = onUseBomb
         )
 
@@ -552,38 +555,27 @@ fun GameScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(28.dp))
-                    Button(
+                    GameButton(
+                        text = "Resume",
                         onClick = onTogglePause,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
-                        modifier = Modifier
-                            .height(52.dp)
-                            .arcadeButton(RoundedCornerShape(14.dp))
-                    ) {
-                        Text(text = "Resume", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF455A64)),
-                        modifier = Modifier
-                            .height(52.dp)
-                            .arcadeButton(RoundedCornerShape(14.dp))
-                    ) {
-                        Text(text = "Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Button(
+                        style = GameButtonStyle.PRIMARY,
+                        modifier = Modifier.width(240.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GameButton(
+                        text = if (state.soundMuted) "Sound: Off" else "Sound: On",
+                        onClick = onToggleMute,
+                        modifier = Modifier.width(240.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GameButton(text = "Settings", onClick = onOpenSettings, modifier = Modifier.width(240.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    GameButton(
+                        text = "Quit to Menu",
                         onClick = onQuitToMenu,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
-                        modifier = Modifier
-                            .height(52.dp)
-                            .arcadeButton(RoundedCornerShape(14.dp))
-                    ) {
-                        Text(text = "Quit to Menu", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
+                        style = GameButtonStyle.DANGER,
+                        modifier = Modifier.width(240.dp)
+                    )
                 }
             }
         }
@@ -598,11 +590,14 @@ fun GameScreen(
     }
 }
 
+private val HudShadow = Shadow(color = Color.Black.copy(alpha = 0.75f), blurRadius = 8f)
+private val HudLabel = Color(0xFFA9DCF7)
+private val HudFill = Color(0x59101626)
+
 @Composable
 private fun HUD(
     state: GameState,
     onTogglePause: () -> Unit,
-    onToggleMute: () -> Unit,
     onUseBomb: () -> Unit
 ) {
     val scale = if (state.largeHudText) 1.2f else 1f
@@ -611,114 +606,97 @@ private fun HUD(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        Text(
-            text = "${state.survivalTimeSec.toInt()}s",
-            color = Color.White.copy(alpha = 0.7f),
-            fontSize = (18 * scale).sp,
-            fontWeight = FontWeight.Bold,
+        Row(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 8.dp)
-        )
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 12.dp, top = 10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                HudCaption("SCORE", scale)
+                Text(
+                    text = "${state.score}",
+                    color = Color.White,
+                    fontSize = (24 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    style = TextStyle(shadow = HudShadow)
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                HeartRow(health = state.playerHealth, maxHealth = state.playerMaxHealth, scale = scale)
+                Spacer(modifier = Modifier.height(6.dp))
+                val seconds = state.survivalTimeSec.toInt()
+                Text(
+                    text = "%d:%02d".format(seconds / 60, seconds % 60),
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = (14 * scale).sp,
+                    fontWeight = FontWeight.Medium,
+                    style = TextStyle(shadow = HudShadow)
+                )
+            }
+
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HudCaption("LEVEL ${state.currentLevel}", scale)
+                Spacer(modifier = Modifier.width(10.dp))
+                PauseButton(paused = state.paused, onClick = onTogglePause)
+            }
+        }
 
         if (state.boss == null && !state.paused) {
             val bossIn = bossSpawnTimeForLevel(state.currentLevel) - state.survivalTimeSec
             if (bossIn > 0f && bossIn <= 6f) {
                 Text(
                     text = "BOSS IN ${ceil(bossIn).toInt()}",
-                    color = Color(0xFFFF5252).copy(alpha = 0.9f),
+                    color = Color(0xFFFF6B5E),
                     fontSize = (15 * scale).sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = 2.sp,
+                    style = TextStyle(shadow = HudShadow),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 32.dp)
+                        .padding(top = 74.dp)
                 )
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = 32.dp),
-            verticalAlignment = Alignment.Top
+        Column(
+            modifier = Modifier.padding(start = 18.dp, top = 74.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = "Score: ${state.score}",
-                color = Color.White,
-                fontSize = (16 * scale).sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Lv${state.currentLevel}",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = (14 * scale).sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            HudButton(
-                contentDescription = if (state.bombs > 0) {
-                    "Use bomb, ${state.bombs} remaining"
-                } else {
-                    "No bombs remaining"
-                },
-                onClick = onUseBomb,
-                enabled = state.bombs > 0
-            ) {
+            if (state.combo >= 2) {
                 Text(
-                    text = "💣${state.bombs}",
-                    color = if (state.bombs > 0) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.3f),
-                    fontSize = (16 * scale).sp
+                    text = "COMBO x${(1 + state.combo / 8).coerceAtMost(5)}",
+                    color = Color(0xFFFFB74D),
+                    fontSize = (13 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    style = TextStyle(shadow = HudShadow)
                 )
             }
-            HudButton(
-                contentDescription = if (state.paused) "Resume game" else "Pause game",
-                onClick = onTogglePause
-            ) {
+            if (state.shieldTimer > 0f) {
                 Text(
-                    text = if (state.paused) "▶" else "⏸",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = (18 * scale).sp
+                    text = "SHIELD ${ceil(state.shieldTimer).toInt()}s",
+                    color = Color(0xFF4FC3F7),
+                    fontSize = (13 * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    style = TextStyle(shadow = HudShadow)
                 )
             }
-            HudButton(
-                contentDescription = if (state.soundMuted) "Unmute sound" else "Mute sound",
-                onClick = onToggleMute
-            ) {
-                Text(
-                    text = if (state.soundMuted) "🔇" else "🔊",
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = (18 * scale).sp
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = "♥".repeat(state.playerHealth) + "♡".repeat(state.playerMaxHealth - state.playerHealth),
-                color = Color(0xFFE53935),
-                fontSize = (18 * scale).sp,
-                fontWeight = FontWeight.Bold
-            )
         }
 
-        if (state.combo >= 2) {
-            Text(
-                text = "COMBO x${(1 + state.combo / 8).coerceAtMost(5)}",
-                color = Color(0xFFFFB74D),
-                fontSize = (15 * scale).sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 12.dp, top = 56.dp)
-            )
-        }
-
-        if (state.shieldTimer > 0f) {
-            Text(
-                text = "SHIELD ${ceil(state.shieldTimer).toInt()}s",
-                color = Color(0xFF29B6F6),
-                fontSize = (14 * scale).sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 12.dp, top = 78.dp)
-            )
-        }
+        BombButton(
+            bombs = state.bombs,
+            onClick = onUseBomb,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp)
+        )
 
         val buffs = remember(state.hasPiercing, state.extraShooterCount, state.fireIntervalMs) {
             buildList {
@@ -730,36 +708,145 @@ private fun HUD(
 
         if (buffs.isNotEmpty()) {
             Text(
-                text = buffs.joinToString("  |  "),
+                text = buffs.joinToString("  ·  "),
                 color = Color.White.copy(alpha = 0.7f),
                 fontSize = (12 * scale).sp,
+                style = TextStyle(shadow = HudShadow),
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp)
+                    .align(Alignment.BottomStart)
+                    .padding(start = 18.dp, bottom = 18.dp)
             )
         }
     }
 }
 
 @Composable
-private fun HudButton(
-    contentDescription: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val shape = RoundedCornerShape(10.dp)
+private fun HudCaption(text: String, scale: Float) {
+    Text(
+        text = text,
+        color = HudLabel,
+        fontSize = (11 * scale).sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.5.sp,
+        style = TextStyle(shadow = HudShadow)
+    )
+}
+
+@Composable
+private fun HeartRow(health: Int, maxHealth: Int, scale: Float) {
+    Canvas(
+        modifier = Modifier
+            .width((maxHealth * 22 * scale).dp)
+            .height((18 * scale).dp)
+            .semantics { contentDescription = "$health of $maxHealth lives" }
+    ) {
+        val slot = size.width / maxHealth.coerceAtLeast(1)
+        val heart = size.height
+        for (i in 0 until maxHealth) {
+            val left = i * slot + (slot - heart) / 2f
+            val path = Path().apply {
+                moveTo(left + heart * 0.5f, heart * 0.96f)
+                cubicTo(left - heart * 0.12f, heart * 0.56f, left + heart * 0.02f, heart * 0.02f, left + heart * 0.28f, heart * 0.06f)
+                quadraticTo(left + heart * 0.42f, heart * 0.08f, left + heart * 0.5f, heart * 0.24f)
+                quadraticTo(left + heart * 0.58f, heart * 0.08f, left + heart * 0.72f, heart * 0.06f)
+                cubicTo(left + heart * 0.98f, heart * 0.02f, left + heart * 1.12f, heart * 0.56f, left + heart * 0.5f, heart * 0.96f)
+                close()
+            }
+            if (i < health) {
+                drawPath(
+                    path,
+                    Brush.verticalGradient(listOf(Color(0xFFFF7A6E), Color(0xFFE53935)), startY = 0f, endY = heart)
+                )
+                drawCircle(Color.White.copy(alpha = 0.55f), heart * 0.075f, Offset(left + heart * 0.27f, heart * 0.27f))
+            } else {
+                drawPath(path, Color.White.copy(alpha = 0.16f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PauseButton(paused: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .size(48.dp)
-            .arcadeButton(shape, elevation = 3.dp)
-            .clip(shape)
-            .background(Color(0x33000000))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(HudFill)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = if (paused) "Resume game" else "Pause game" },
         contentAlignment = Alignment.Center
     ) {
-        content()
+        Canvas(modifier = Modifier.size(16.dp)) {
+            val w = size.width
+            val h = size.height
+            if (paused) {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.2f, 0f)
+                        lineTo(w, h / 2f)
+                        lineTo(w * 0.2f, h)
+                        close()
+                    },
+                    Color.White
+                )
+            } else {
+                drawRoundRect(Color.White, Offset(w * 0.14f, 0f), Size(w * 0.26f, h), CornerRadius(w * 0.06f))
+                drawRoundRect(Color.White, Offset(w * 0.6f, 0f), Size(w * 0.26f, h), CornerRadius(w * 0.06f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BombButton(bombs: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val ready = bombs > 0
+    Box(modifier = modifier.size(68.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(58.dp)
+                .alpha(if (ready) 1f else 0.45f)
+                .clip(CircleShape)
+                .background(HudFill)
+                .clickable(enabled = ready, role = Role.Button, onClick = onClick)
+                .semantics {
+                    contentDescription = if (ready) "Use bomb, $bombs remaining" else "No bombs remaining"
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(30.dp)) {
+                val w = size.width
+                val body = Offset(w * 0.45f, w * 0.58f)
+                val radius = w * 0.36f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(Color(0xFF8C97A8), Color(0xFF39414E)),
+                        center = body - Offset(radius * 0.4f, radius * 0.4f),
+                        radius = radius * 1.6f
+                    ),
+                    radius = radius,
+                    center = body
+                )
+                val fuse = Path().apply {
+                    moveTo(w * 0.66f, w * 0.3f)
+                    quadraticTo(w * 0.74f, w * 0.1f, w * 0.88f, w * 0.14f)
+                }
+                drawPath(fuse, Color(0xFFD8CDB8), style = Stroke(w * 0.07f, cap = StrokeCap.Round))
+                drawCircle(Color(0xFFFFC56B), w * 0.09f, Offset(w * 0.9f, w * 0.14f))
+            }
+        }
+        if (ready) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF9800)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(text = "$bombs", color = Color(0xFF1F1000), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 

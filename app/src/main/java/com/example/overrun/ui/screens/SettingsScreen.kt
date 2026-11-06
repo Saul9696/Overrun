@@ -18,14 +18,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.ui.components.SpaceBackground
-import com.example.overrun.ui.components.arcadeButton
 import kotlin.math.roundToInt
 
 private val settingsAccent = Color(0xFF42A5F5)
@@ -136,17 +135,7 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onBack,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .arcadeButton(RoundedCornerShape(12.dp))
-            ) {
-                Text(text = "Back", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
+            GameButton(text = "Back", onClick = onBack, modifier = Modifier.fillMaxWidth())
             Spacer(modifier = Modifier.height(24.dp))
         }
     }

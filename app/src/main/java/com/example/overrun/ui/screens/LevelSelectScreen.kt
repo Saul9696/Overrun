@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import com.example.overrun.game.themeForLevel
 import com.example.overrun.ui.components.LocalReduceMotion
 import com.example.overrun.ui.components.SpaceBackground
-import com.example.overrun.ui.components.arcadeButton
 
 @Composable
 fun LevelSelectScreen(
@@ -103,11 +101,6 @@ fun LevelSelectScreen(
                         .padding(vertical = 5.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Brush.horizontalGradient(bgColors))
-                        .border(
-                            width = if (unlocked) (1.5f * displayGlow).dp else 0.dp,
-                            color = if (unlocked) Color(theme.accent).copy(alpha = displayGlow * 0.8f) else Color.Transparent,
-                            shape = RoundedCornerShape(14.dp)
-                        )
                         .then(
                             if (unlocked) Modifier.clickable(role = Role.Button) { onLevelSelect(i) }
                             else Modifier
@@ -181,27 +174,26 @@ fun LevelSelectScreen(
                 Text(text = "Reset Progress", fontSize = 12.sp, color = Color(0xFF78909C))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onSettings,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .arcadeButton(RoundedCornerShape(12.dp))
-                ) {
-                    Text(text = "Settings", fontSize = 16.sp)
-                }
-                Button(
-                    onClick = onBack,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .arcadeButton(RoundedCornerShape(12.dp))
-                ) {
-                    Text(text = "Back", fontSize = 16.sp)
-                }
+                GameButton(text = "Settings", onClick = onSettings, modifier = Modifier.weight(1f))
+                GameButton(text = "Back", onClick = onBack, modifier = Modifier.weight(1f))
             }
+        }
+
+        if (showResetConfirm) {
+            AlertDialog(
+                onDismissRequest = { showResetConfirm = false },
+                title = { Text("Reset all progress?") },
+                text = { Text("Your scores, stars and unlocked levels will be erased. This can't be undone.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showResetConfirm = false
+                        onResetProgress()
+                    }) { Text("Reset") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }

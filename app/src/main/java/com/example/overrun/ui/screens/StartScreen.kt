@@ -11,10 +11,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,7 +39,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,7 +50,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -276,7 +272,14 @@ fun StartScreen(
             verticalArrangement = Arrangement.Bottom
         ) {
             val ready = intro.value >= 0.9f && !launching
-            PlayButton(enabled = ready, onClick = startLaunch)
+            GameButton(
+                text = "Play",
+                onClick = startLaunch,
+                style = GameButtonStyle.PRIMARY,
+                enabled = ready,
+                large = true,
+                modifier = Modifier.width(224.dp)
+            )
             Spacer(modifier = Modifier.height(6.dp))
             TextButton(onClick = onSettings, enabled = ready) {
                 Text(
@@ -295,43 +298,6 @@ fun StartScreen(
                 textAlign = TextAlign.Center
             )
         }
-    }
-}
-
-@Composable
-private fun PlayButton(enabled: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val shape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .width(224.dp)
-            .height(58.dp)
-            .graphicsLayer {
-                val scale = if (pressed) 0.96f else 1f
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(listOf(Color(0xFFFFC56B), Color(0xFFFF9800), Color(0xFFF57C00)))
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick
-            )
-    ) {
-        Text(
-            text = "PLAY",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 7.sp,
-            color = Color(0xFF1F1000)
-        )
     }
 }
 

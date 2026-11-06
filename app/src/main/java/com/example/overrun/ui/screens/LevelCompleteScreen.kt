@@ -17,13 +17,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.example.overrun.ui.components.GameButtonStyle
+import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.overrun.ui.components.arcadeButton
 
 @Composable
 fun LevelCompleteScreen(
@@ -144,44 +143,23 @@ fun LevelCompleteScreen(
                 color = Color(0xFFFFCA28)
             )
             Spacer(modifier = Modifier.height(40.dp))
-            Row {
-                if (hasNextLevel) {
-                    Button(
-                        onClick = onNextLevel,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2E7D32).copy(alpha = pulse)
-                        ),
-                        modifier = Modifier.arcadeButton(RoundedCornerShape(14.dp))
-                    ) {
-                        Text(text = "Next Level", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                }
-                Button(
-                    onClick = onRetry,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (gameWon) Color(0xFFF9A825) else Color(0xFF1565C0)
-                    ),
-                    modifier = Modifier.arcadeButton(RoundedCornerShape(14.dp))
-                ) {
-                    Text(
-                        text = if (gameWon) "Play Again" else "Retry",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Button(
-                    onClick = onMainMenu,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF37474F)),
-                    modifier = Modifier.arcadeButton(RoundedCornerShape(14.dp))
-                ) {
-                    Text(text = "Menu", fontSize = 17.sp)
-                }
+            if (hasNextLevel) {
+                GameButton(
+                    text = "Next Level",
+                    onClick = onNextLevel,
+                    style = GameButtonStyle.PRIMARY,
+                    modifier = Modifier.width(240.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
+            GameButton(
+                text = if (gameWon) "Play Again" else "Retry",
+                onClick = onRetry,
+                style = if (hasNextLevel) GameButtonStyle.SECONDARY else GameButtonStyle.PRIMARY,
+                modifier = Modifier.width(240.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            GameButton(text = "Menu", onClick = onMainMenu, modifier = Modifier.width(240.dp))
         }
     }
 }
