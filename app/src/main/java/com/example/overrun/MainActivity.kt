@@ -1,0 +1,132 @@
+package com.example.overrun
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelProvider
+import com.example.overrun.game.GamePhase
+import com.example.overrun.game.GameViewModel
+import com.example.overrun.ui.screens.GameOverScreen
+import com.example.overrun.ui.screens.GameScreen
+import com.example.overrun.ui.screens.LevelCompleteScreen
+import com.example.overrun.ui.components.LocalReduceMotion
+import com.example.overrun.ui.screens.LevelSelectScreen
+import com.example.overrun.ui.screens.SettingsScreen
+import com.example.overrun.ui.screens.StartScreen
+import com.example.overrun.ui.screens.StoryScreen
+import com.example.overrun.ui.theme.OverrunTheme
+
+class MainActivity : ComponentActivity() {
+    private lateinit var viewModel: GameViewModel
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        viewModel = ViewModelProvider(this)[GameViewModel::class.java]
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                viewModel.onAppForeground()
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                viewModel.onAppBackground()
+            }
+        })
+        enableEdgeToEdge()
+        setContent {
+            OverrunTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    OverrunApp(viewModel = viewModel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverrunApp(viewModel: GameViewModel) {
+    val state = viewModel.state
+
+    CompositionLocalProvider(LocalReduceMotion provides state.reduceMotion) {
+        when (state.phase) {
+            GamePhase.STORY -> StoryScreen(
+                bubbleIndex = state.storyBubbleIndex,
+                bubbleCount = com.example.overrun.game.storyBubbles.size,
+                onNext = viewModel::onAdvanceStory,
+                onSkip = viewModel::onSkipStory
+            )
+            GamePhase.START -> StartScreen(
+                onPlay = viewModel::onStartGame,
+                onSettings = viewModel::onOpenSettings
+            )
+            GamePhase.LEVEL_SELECT -> LevelSelectScreen(
+                bestScores = state.bestScores,
+                bestStars = state.bestStars,
+                bestCombos = state.bestCombos,
+                bestTimes = state.bestTimes,
+                lastCompletedLevel = state.lastCompletedLevel,
+                onLevelSelect = viewModel::selectLevel,
+                onBack = viewModel::onBackToStart,
+                onResetProgress = viewModel::resetProgress,
+                onSettings = viewModel::onOpenSettings
+            )
+            GamePhase.SETTINGS -> SettingsScreen(
+                soundMuted = state.soundMuted,
+                musicVolume = state.musicVolume,
+                sfxVolume = state.sfxVolume,
+                reduceMotion = state.reduceMotion,
+                screenShakeEnabled = state.screenShakeEnabled,
+                hapticsEnabled = state.hapticsEnabled,
+                largeHudText = state.largeHudText,
+                onToggleSound = viewModel::onToggleMute,
+                onMusicVolumeChange = viewModel::onSetMusicVolume,
+                onSfxVolumeChange = viewModel::onSetSfxVolume,
+                onToggleReduceMotion = viewModel::onToggleReduceMotion,
+                onToggleScreenShake = viewModel::onToggleScreenShake,
+                onToggleHaptics = viewModel::onToggleHaptics,
+                onToggleLargeHudText = viewModel::onToggleLargeHudText,
+                onBack = viewModel::onCloseSettings
+            )
+            GamePhase.PLAYING -> GameScreen(
+                state = state,
+                onPlayerDrag = viewModel::onPlayerDrag,
+                onTogglePause = viewModel::onTogglePause,
+                onToggleMute = viewModel::onToggleMute,
+                onOpenSettings = viewModel::onOpenSettings,
+                onUseBomb = viewModel::onUseBomb,
+                onChooseTalent = viewModel::onChooseTalent,
+                onQuitToMenu = viewModel::onQuitToMenu,
+                tick = viewModel::tick
+            )
+            GamePhase.LEVEL_COMPLETE -> LevelCompleteScreen(
+                level = state.currentLevel,
+                score = state.score,
+                bestScore = state.bestScores[state.currentLevel - 1],
+                bestTime = state.bestTimes[state.currentLevel - 1],
+                bestCombo = state.bestCombo,
+                timeSec = state.survivalTimeSec,
+                perfect = state.perfectClear,
+                stars = state.earnedStars,
+                hasNextLevel = state.currentLevel < 5,
+                onNextLevel = viewModel::onNextLevel,
+                onRetry = viewModel::onRetry,
+                onMainMenu = viewModel::onMainMenu
+            )
+            GamePhase.GAME_OVER -> GameOverScreen(
+                level = state.currentLevel,
+                score = state.score,
+                bestCombo = state.bestCombo,
+                timeSec = state.survivalTimeSec,
+                onRetry = viewModel::onRetry,
+                onMainMenu = viewModel::onMainMenu
+            )
+        }
+    }
+}

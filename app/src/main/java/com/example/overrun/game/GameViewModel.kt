@@ -1,0 +1,1413 @@
+package com.example.overrun.game
+
+import android.app.Application
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+class GameViewModel(application: Application) : AndroidViewModel(application) {
+
+    var state by mutableStateOf(GameState())
+        private set
+
+    private val prefs = application.getSharedPreferences("overrun_prefs", Context.MODE_PRIVATE)
+    private val soundManager = SoundManager(application)
+    private val vibrator: Vibrator? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (application.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            application.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+
+    private fun vibrate(durationMs: Long, amplitude: Int = VibrationEffect.DEFAULT_AMPLITUDE) {
+        if (!state.hapticsEnabled) return
+        runCatching {
+            vibrator?.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
+        }
+    }
+
+    private fun explosionParticles(
+        x: Float,
+        y: Float,
+        count: Int = 8,
+        color: Long = 0xFFFFB74D
+    ): List<Particle> = List(count) {
+        val angle = Random.nextFloat() * (Math.PI.toFloat() * 2f)
+        val speed = 0.08f + Random.nextFloat() * 0.22f
+        Particle(
+            xFraction = x,
+            yFraction = y,
+            vx = cos(angle) * speed,
+            vy = sin(angle) * speed,
+            lifetimeSec = 0.35f + Random.nextFloat() * 0.3f,
+            color = color
+        )
+    }
+
+    init {
+        val completed = prefs.getInt("last_completed_level", 0)
+        val scores = List(5) { i -> prefs.getInt("best_score_${i + 1}", 0) }
+        val stars = List(5) { i -> prefs.getInt("best_stars_${i + 1}", 0) }
+        val combos = List(5) { i -> prefs.getInt("best_combo_${i + 1}", 0) }
+        val times = List(5) { i -> prefs.getFloat("best_time_${i + 1}", 0f) }
+        val muted = prefs.getBoolean("sound_muted", false)
+        val musicVolume = prefs.getFloat("music_volume", 0.25f)
+        val sfxVolume = prefs.getFloat("sfx_volume", 1f)
+        soundManager.setMuted(muted)
+        soundManager.setMusicVolume(musicVolume)
+        soundManager.setSfxVolume(sfxVolume)
+        state = state.copy(
+            bestScores = scores,
+            bestStars = stars,
+            bestCombos = combos,
+            bestTimes = times,
+            lastCompletedLevel = completed,
+            soundMuted = muted,
+            musicVolume = musicVolume,
+            sfxVolume = sfxVolume,
+            reduceMotion = prefs.getBoolean("reduce_motion", false),
+            screenShakeEnabled = prefs.getBoolean("screen_shake", true),
+            hapticsEnabled = prefs.getBoolean("haptics", true),
+            largeHudText = prefs.getBoolean("large_hud_text", false)
+        )
+        soundManager.startBgm()
+    }
+
+    override fun onCleared() {
+        soundManager.release()
+    }
+
+    private fun withUserPrefs(newState: GameState): GameState = newState.copy(
+        bestScores = state.bestScores,
+        bestStars = state.bestStars,
+        bestCombos = state.bestCombos,
+        bestTimes = state.bestTimes,
+        lastCompletedLevel = state.lastCompletedLevel,
+        soundMuted = state.soundMuted,
+        musicVolume = state.musicVolume,
+        sfxVolume = state.sfxVolume,
+        reduceMotion = state.reduceMotion,
+        screenShakeEnabled = state.screenShakeEnabled,
+        hapticsEnabled = state.hapticsEnabled,
+        largeHudText = state.largeHudText
+    )
+
+    fun onStartGame() {
+        state = withUserPrefs(
+            GameState(
+                phase = GamePhase.STORY,
+                storyBubbleIndex = 0
+            )
+        )
+    }
+
+    fun onBackToStart() {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        state = withUserPrefs(GameState())
+    }
+
+    fun selectLevel(level: Int) {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        val build = TalentBuild()
+        state = withUserPrefs(
+            GameState(
+                phase = GamePhase.PLAYING,
+                currentLevel = level,
+                playerHealth = build.maxHealth,
+                levelBannerTimer = 2.5f
+            ).withTalentBuild(build)
+        )
+    }
+
+    fun onChooseTalent(id: TalentId) {
+        if (state.phase != GamePhase.PLAYING || id !in state.talentChoices) return
+        if (!state.talentBuild.isAvailable(id)) return
+
+        val build = state.talentBuild.withRank(id)
+        var s = state.withTalentBuild(build)
+        s = when (id) {
+            TalentId.REINFORCED_PLATING -> s.copy(
+                playerHealth = minOf(s.playerMaxHealth, s.playerHealth + 1)
+            )
+            TalentId.SHIELD_CAPACITOR -> s.copy(
+                shieldTimer = maxOf(s.shieldTimer, 1f + build.rank(id))
+            )
+            TalentId.BOMB_BAY -> s.copy(bombs = minOf(9, s.bombs + 1))
+            TalentId.EMERGENCY_SHIELDS -> s.copy(emergencyShieldUsed = false)
+            else -> s
+        }
+        state = s.copy(talentChoices = emptyList())
+        soundManager.powerup()
+        vibrate(40)
+    }
+
+    fun onAdvanceStory() {
+        val next = state.storyBubbleIndex + 1
+        if (next >= storyBubbles.size) {
+            state = state.copy(
+                phase = GamePhase.LEVEL_SELECT,
+                storyBubbleIndex = 0
+            )
+        } else {
+            state = state.copy(storyBubbleIndex = next)
+        }
+    }
+
+    fun onSkipStory() {
+        state = state.copy(
+            phase = GamePhase.LEVEL_SELECT,
+            storyBubbleIndex = 0
+        )
+    }
+
+    fun onToggleMute() {
+        soundManager.toggleMute()
+        prefs.edit().putBoolean("sound_muted", soundManager.muted).apply()
+        state = state.copy(soundMuted = soundManager.muted)
+    }
+
+    fun onOpenSettings() {
+        if (state.phase == GamePhase.SETTINGS) return
+        val returnPhase = state.phase
+        if (returnPhase == GamePhase.PLAYING) {
+            soundManager.pauseAll()
+            state = state.copy(
+                phase = GamePhase.SETTINGS,
+                settingsReturnPhase = returnPhase,
+                paused = true
+            )
+        } else {
+            state = state.copy(
+                phase = GamePhase.SETTINGS,
+                settingsReturnPhase = returnPhase
+            )
+        }
+    }
+
+    fun onCloseSettings() {
+        val target = state.settingsReturnPhase
+        state = state.copy(
+            phase = target,
+            paused = target == GamePhase.PLAYING
+        )
+        if (target != GamePhase.PLAYING) soundManager.resumeAll()
+    }
+
+    fun onToggleReduceMotion() {
+        val value = !state.reduceMotion
+        prefs.edit().putBoolean("reduce_motion", value).apply()
+        state = state.copy(reduceMotion = value)
+    }
+
+    fun onToggleScreenShake() {
+        val value = !state.screenShakeEnabled
+        prefs.edit().putBoolean("screen_shake", value).apply()
+        state = state.copy(screenShakeEnabled = value)
+    }
+
+    fun onToggleHaptics() {
+        val value = !state.hapticsEnabled
+        prefs.edit().putBoolean("haptics", value).apply()
+        state = state.copy(hapticsEnabled = value)
+    }
+
+    fun onToggleLargeHudText() {
+        val value = !state.largeHudText
+        prefs.edit().putBoolean("large_hud_text", value).apply()
+        state = state.copy(largeHudText = value)
+    }
+
+    fun onSetMusicVolume(volume: Float) {
+        val value = volume.coerceIn(0f, 1f)
+        prefs.edit().putFloat("music_volume", value).apply()
+        soundManager.setMusicVolume(value)
+        state = state.copy(musicVolume = value)
+    }
+
+    fun onSetSfxVolume(volume: Float) {
+        val value = volume.coerceIn(0f, 1f)
+        prefs.edit().putFloat("sfx_volume", value).apply()
+        soundManager.setSfxVolume(value)
+        state = state.copy(sfxVolume = value)
+    }
+
+    fun onLevelComplete() {
+        val lvl = state.currentLevel
+        val prevBest = state.bestScores[lvl - 1]
+        val newBest = maxOf(state.score, prevBest)
+
+        val newScores = state.bestScores.toMutableList()
+        newScores[lvl - 1] = newBest
+
+        val stars = when {
+            state.playerHealth >= state.playerMaxHealth -> 3
+            state.playerHealth >= 3 -> 2
+            else -> 1
+        }
+        val newStars = state.bestStars.toMutableList()
+        newStars[lvl - 1] = maxOf(newStars[lvl - 1], stars)
+
+        val newCompleted = maxOf(state.lastCompletedLevel, lvl)
+        prefs.edit()
+            .putInt("best_score_$lvl", newBest)
+            .putInt("best_stars_$lvl", newStars[lvl - 1])
+            .putInt("last_completed_level", newCompleted)
+            .apply()
+
+        state = state.copy(
+            phase = GamePhase.LEVEL_COMPLETE,
+            bestScores = newScores,
+            bestStars = newStars,
+            earnedStars = stars,
+            lastCompletedLevel = newCompleted
+        )
+    }
+
+    fun onNextLevel() {
+        val next = state.currentLevel + 1
+        if (next <= 5) selectLevel(next)
+    }
+
+    fun onRetry() {
+        selectLevel(state.currentLevel)
+    }
+
+    fun onMainMenu() {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        state = state.copy(
+            phase = GamePhase.LEVEL_SELECT,
+            bestScores = state.bestScores,
+            bestStars = state.bestStars,
+            lastCompletedLevel = state.lastCompletedLevel,
+            soundMuted = state.soundMuted
+        )
+    }
+
+    fun resetProgress() {
+        val editor = prefs.edit()
+        for (i in 1..5) {
+            editor.remove("best_score_$i")
+            editor.remove("best_stars_$i")
+            editor.remove("best_combo_$i")
+            editor.remove("best_time_$i")
+        }
+        editor.remove("last_completed_level")
+        editor.apply()
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        state = withUserPrefs(GameState(phase = GamePhase.LEVEL_SELECT)).copy(
+            bestScores = List(5) { 0 },
+            bestStars = List(5) { 0 },
+            bestCombos = List(5) { 0 },
+            bestTimes = List(5) { 0f },
+            lastCompletedLevel = 0
+        )
+    }
+
+    fun onAppBackground() {
+        soundManager.pauseAll()
+        if (state.phase == GamePhase.PLAYING && !state.paused) {
+            state = state.copy(paused = true)
+        }
+    }
+
+    fun onAppForeground() {
+        if (state.phase != GamePhase.PLAYING || !state.paused) {
+            soundManager.resumeAll()
+        }
+    }
+
+    fun onTogglePause() {
+        if (state.phase == GamePhase.PLAYING) {
+            val newPaused = !state.paused
+            state = state.copy(paused = newPaused)
+            if (!newPaused) soundManager.resumeAll()
+        }
+    }
+
+    fun onQuitToMenu() {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        state = state.copy(
+            phase = GamePhase.LEVEL_SELECT,
+            paused = false,
+            bestScores = state.bestScores,
+            bestStars = state.bestStars,
+            lastCompletedLevel = state.lastCompletedLevel,
+            soundMuted = state.soundMuted
+        )
+    }
+
+    fun onPlayerDrag(xFraction: Float, yFraction: Float) {
+        state = state.copy(
+            playerXFraction = xFraction.coerceIn(
+                EntitySize.PLAYER_WIDTH / 2f,
+                1f - EntitySize.PLAYER_WIDTH / 2f
+            ),
+            playerYFraction = yFraction.coerceIn(
+                EntitySize.PLAYER_MIN_Y,
+                EntitySize.PLAYER_MAX_Y
+            )
+        )
+    }
+
+    fun onUseBomb() {
+        if (state.phase != GamePhase.PLAYING || state.paused || state.bombs <= 0) return
+        val s = state
+        var newScore = s.score + (s.enemies.size * 5 * s.scoreMultiplier).toInt()
+        var boss = s.boss
+        var bossDefeated = s.bossJustDefeated
+        var bossDeathTimer = s.bossDeathTimer
+        var bossDeathX = s.bossDeathXFraction
+        var bossDeathY = s.bossDeathYFraction
+        if (boss != null) {
+            val newHealth = boss.health - s.bombDamage
+            if (newHealth <= 0) {
+                newScore += ((50 + s.currentLevel * 20) * s.scoreMultiplier).toInt()
+                bossDeathTimer = 0.9f
+                bossDeathX = boss.xFraction
+                bossDeathY = boss.yFraction
+                boss = null
+                bossDefeated = true
+            } else {
+                boss = boss.copy(health = newHealth)
+            }
+        }
+        soundManager.explosion()
+        vibrate(80)
+        var particles = s.particles
+        for (enemy in s.enemies) {
+            particles = particles + explosionParticles(enemy.xFraction, enemy.yFraction, 6, 0xFFFFCA28)
+        }
+        s.boss?.let { bossBefore ->
+            particles = particles + explosionParticles(
+                bossBefore.xFraction,
+                bossBefore.yFraction,
+                if (boss == null) 24 else 8,
+                0xFFFF7043
+            )
+        }
+        state = s.copy(
+            bombs = s.bombs - 1,
+            enemies = emptyList(),
+            bossProjectiles = emptyList(),
+            boss = boss,
+            bossJustDefeated = bossDefeated,
+            bossDeathTimer = bossDeathTimer,
+            bossDeathXFraction = bossDeathX,
+            bossDeathYFraction = bossDeathY,
+            score = newScore,
+            invulnerableTimer = maxOf(s.invulnerableTimer, 1.5f),
+            bombFlashTimer = 0.5f,
+            shakeAmount = maxOf(s.shakeAmount, 1.2f),
+            particles = particles
+        )
+    }
+
+    private fun comboMultiplier(combo: Int): Int = (1 + combo / 8).coerceAtMost(5)
+
+    private fun levelSpeedMult() = 0.55f + state.currentLevel * 0.1f
+    private fun levelSpawnInterval() = maxOf(0.45f, 1.5f - (state.currentLevel - 1) * 0.15f)
+    private fun levelBossSpawnTime() = bossSpawnTimeForLevel(state.currentLevel)
+    private fun levelBossHp() = 20 + state.currentLevel * 14
+    private fun levelBossBurst() = when (state.currentLevel) { 1 -> 1; 2 -> 2; 3 -> 2; else -> 3 }
+    private fun levelBossFireInterval() = when (state.currentLevel) { 1 -> 2.6f; 2 -> 2.1f; 3 -> 1.8f; 4 -> 1.5f; else -> 1.3f }
+    private fun levelBossSpeed() = 0.08f + state.currentLevel * 0.02f
+    private fun levelEnemySpeed() = 0.11f + state.currentLevel * 0.02f
+    private fun bossPatternForLevel(level: Int) = when (level) {
+        1 -> BossPattern.AIMED
+        2 -> BossPattern.FAN
+        3 -> BossPattern.SPIRAL
+        4 -> BossPattern.RING
+        else -> BossPattern.LASER_SWEEP
+    }
+
+    fun tick(deltaMs: Float) {
+        if (state.phase != GamePhase.PLAYING || state.paused || state.talentChoices.isNotEmpty()) return
+
+        var s = state
+        val deltaSec = deltaMs / 1000f
+        s = s.copy(
+            invulnerableTimer = maxOf(0f, s.invulnerableTimer - deltaSec),
+            shieldTimer = maxOf(0f, s.shieldTimer - deltaSec),
+            bombFlashTimer = maxOf(0f, s.bombFlashTimer - deltaSec),
+            waveBannerTimer = maxOf(0f, s.waveBannerTimer - deltaSec),
+            supplyDropBannerTimer = maxOf(0f, s.supplyDropBannerTimer - deltaSec),
+            supplyShipTimer = maxOf(0f, s.supplyShipTimer - deltaSec),
+            levelBannerTimer = maxOf(0f, s.levelBannerTimer - deltaSec),
+            bossWarningTimer = maxOf(0f, s.bossWarningTimer - deltaSec),
+            bossDeathTimer = maxOf(0f, s.bossDeathTimer - deltaSec),
+            shakeAmount = maxOf(0f, s.shakeAmount - deltaSec * 2.5f),
+            floatingTexts = s.floatingTexts.mapNotNull { text ->
+                val age = text.ageSec + deltaSec
+                if (age > 0.9f) null else text.copy(
+                    ageSec = age,
+                    yFraction = text.yFraction - 0.25f * deltaSec
+                )
+            },
+            particles = s.particles.mapNotNull { particle ->
+                val age = particle.ageSec + deltaSec
+                if (age > particle.lifetimeSec) null else particle.copy(
+                    ageSec = age,
+                    xFraction = particle.xFraction + particle.vx * deltaSec,
+                    yFraction = particle.yFraction + particle.vy * deltaSec,
+                    vy = particle.vy + 0.25f * deltaSec
+                )
+            }
+        )
+
+        val newComboTimer = maxOf(0f, s.comboTimer - deltaSec)
+        s = if (s.combo > 0 && newComboTimer <= 0f) {
+            s.copy(combo = 0, comboTimer = 0f)
+        } else {
+            s.copy(comboTimer = newComboTimer)
+        }
+
+        s = s.copy(survivalTimeSec = s.survivalTimeSec + deltaSec)
+
+        if (s.boss == null && s.bossDeathTimer <= 0f) {
+            val newWave = 1 + (s.survivalTimeSec / 12f).toInt()
+            if (newWave != s.wave) {
+                val waveBonus = (50 * newWave * s.scoreMultiplier).toInt()
+                val bonusX = 0.3f + Random.nextFloat() * 0.4f
+                val healedHealth = minOf(s.playerMaxHealth, s.playerHealth + s.healPerWave)
+                val healAmount = healedHealth - s.playerHealth
+                s = s.copy(
+                    wave = newWave,
+                    waveBannerTimer = 2f,
+                    playerHealth = healedHealth,
+                    score = s.score + waveBonus,
+                    floatingTexts = s.floatingTexts +
+                        FloatingText("WAVE BONUS +$waveBonus", bonusX, 0.46f) +
+                        if (healAmount > 0) {
+                            listOf(FloatingText("REPAIR +$healAmount", bonusX + 0.08f, 0.52f))
+                        } else {
+                            emptyList()
+                        },
+                    pickups = s.pickups + Pickup(
+                        xFraction = bonusX,
+                        yFraction = 0.14f,
+                        type = PickupType.POWER_CORE,
+                        speedFractionPerSec = 0.08f
+                    )
+                )
+            }
+        }
+
+        if (s.boss == null && s.bossDeathTimer <= 0f && !s.bossSupplyDropped &&
+            s.survivalTimeSec >= levelBossSpawnTime() - 4.5f
+        ) {
+            val dropX = 0.3f + Random.nextFloat() * 0.4f
+            val supplies = listOf(PickupType.HEALTH, PickupType.BOMB, PickupType.SHIELD)
+            s = s.copy(
+                bossSupplyDropped = true,
+                supplyDropBannerTimer = 3f,
+                supplyShipTimer = 3.8f,
+                supplyShipX = dropX,
+                pickups = s.pickups + supplies.mapIndexed { i, type ->
+                    Pickup(
+                        xFraction = (dropX + (i - 1) * 0.14f).coerceIn(0.08f, 0.92f),
+                        yFraction = 0.14f + i * 0.035f,
+                        type = type,
+                        speedFractionPerSec = 0.075f
+                    )
+                },
+                floatingTexts = s.floatingTexts +
+                    FloatingText("SUPPLY DROP", dropX, 0.28f),
+                particles = s.particles + explosionParticles(dropX, 0.12f, 14, 0xFF80DEEA)
+            )
+        }
+
+        if (s.boss == null && s.bossDeathTimer <= 0f && s.survivalTimeSec >= levelBossSpawnTime()) {
+            soundManager.stopBgm()
+            soundManager.startBossMusic()
+            val clearParticles = s.enemies.flatMap {
+                explosionParticles(it.xFraction, it.yFraction, 6, 0xFFFF7043)
+            } + s.bossProjectiles.flatMap {
+                explosionParticles(it.xFraction, it.yFraction, 3, 0xFFFF5252)
+            }
+            s = s.copy(
+                boss = Boss(
+                    xFraction = 0.5f, yFraction = -0.25f,
+                    health = levelBossHp(), maxHealth = levelBossHp(),
+                    pattern = bossPatternForLevel(s.currentLevel)
+                ),
+                bossMusicPlaying = true,
+                bossWarningTimer = 2.5f,
+                enemies = emptyList(),
+                bossProjectiles = emptyList(),
+                particles = s.particles + clearParticles,
+                waveBannerTimer = 0f
+            )
+        }
+
+        s = fireBullets(s, deltaMs)
+        s = moveBullets(s, deltaSec)
+        s = spawnEnemies(s, deltaSec)
+        s = moveEnemiesAndPickups(s, deltaSec)
+        s = moveBoss(s, deltaSec)
+        s = moveBossLaser(s, deltaSec)
+        s = moveBossProjectiles(s, deltaSec)
+        s = spawnIndependentPickups(s, deltaSec)
+        s = checkBulletEnemyCollisions(s)
+        s = checkPlayerCollisions(s)
+
+        if (s.playerHealth <= 0) {
+            if (s.bossMusicPlaying) soundManager.stopBossMusic()
+            soundManager.stopBgm()
+            s = s.copy(phase = GamePhase.GAME_OVER, playerHealth = 0, bossMusicPlaying = false, paused = false)
+        }
+
+        if (s.bossJustDefeated && s.phase == GamePhase.PLAYING) {
+            if (s.bossDeathTimer > 0f) {
+                s = s.copy(bossJustDefeated = true)
+            } else {
+                soundManager.stopBossMusic()
+                soundManager.stopBgm()
+                val lvl = s.currentLevel
+                val prevBest = s.bestScores[lvl - 1]
+                val newBest = maxOf(s.score, prevBest)
+                val newScores = s.bestScores.toMutableList()
+                newScores[lvl - 1] = newBest
+                val stars = when {
+                    s.playerHealth >= s.playerMaxHealth -> 3
+                    s.playerHealth >= 3 -> 2
+                    else -> 1
+                }
+                val newStars = s.bestStars.toMutableList()
+                newStars[lvl - 1] = maxOf(newStars[lvl - 1], stars)
+                val newCombos = s.bestCombos.toMutableList()
+                newCombos[lvl - 1] = maxOf(newCombos[lvl - 1], s.bestCombo)
+                val newTimes = s.bestTimes.toMutableList()
+                val prevBestTime = newTimes[lvl - 1]
+                newTimes[lvl - 1] = if (prevBestTime <= 0f) s.survivalTimeSec
+                else minOf(prevBestTime, s.survivalTimeSec)
+                val newCompleted = maxOf(s.lastCompletedLevel, lvl)
+                prefs.edit()
+                    .putInt("best_score_$lvl", newBest)
+                    .putInt("best_stars_$lvl", newStars[lvl - 1])
+                    .putInt("best_combo_$lvl", newCombos[lvl - 1])
+                    .putFloat("best_time_$lvl", newTimes[lvl - 1])
+                    .putInt("last_completed_level", newCompleted)
+                    .apply()
+                soundManager.stopBgm()
+                soundManager.victory()
+                s = s.copy(
+                    phase = GamePhase.LEVEL_COMPLETE,
+                    bestScores = newScores,
+                    bestStars = newStars,
+                    bestCombos = newCombos,
+                    bestTimes = newTimes,
+                    earnedStars = stars,
+                    lastCompletedLevel = newCompleted,
+                    bossJustDefeated = false,
+                    paused = false
+                )
+            }
+        } else {
+            s = s.copy(bossJustDefeated = false)
+        }
+
+        state = s
+    }
+
+    private fun fireBullets(s: GameState, deltaMs: Float): GameState {
+        var newFireTimer = s.fireTimer + deltaMs
+        if (newFireTimer >= s.fireIntervalMs) {
+            newFireTimer -= s.fireIntervalMs
+            val bulletStartY = s.playerYFraction - EntitySize.PLAYER_HEIGHT / 2f
+            val bullets = mutableListOf(
+                Bullet(
+                    xFraction = s.playerXFraction,
+                    yFraction = bulletStartY,
+                    piercing = s.hasPiercing
+                )
+            )
+            if (s.extraShooterCount >= 1) {
+                val offset = EntitySize.PLAYER_WIDTH * 0.4f
+                bullets.add(
+                    Bullet(
+                        xFraction = (s.playerXFraction - offset).coerceIn(0f, 1f),
+                        yFraction = bulletStartY,
+                        piercing = s.hasPiercing
+                    )
+                )
+                bullets.add(
+                    Bullet(
+                        xFraction = (s.playerXFraction + offset).coerceIn(0f, 1f),
+                        yFraction = bulletStartY,
+                        piercing = s.hasPiercing
+                    )
+                )
+            }
+            soundManager.shoot()
+            return s.copy(bullets = s.bullets + bullets, fireTimer = newFireTimer)
+        }
+        return s.copy(fireTimer = newFireTimer)
+    }
+
+    private fun moveBullets(s: GameState, deltaSec: Float): GameState {
+        val bulletSpeed = 0.8f
+        return s.copy(
+            bullets = s.bullets.map { it.copy(yFraction = it.yFraction - bulletSpeed * deltaSec) }
+                .filter { it.yFraction >= -0.1f }
+        )
+    }
+
+    private fun randomEnemyType(level: Int): EnemyType {
+        val tankChance = if (level >= 4) 0.12f else 0f
+        val shooterChance = when {
+            level >= 4 -> 0.22f
+            level >= 3 -> 0.18f
+            level >= 2 -> 0.15f
+            else -> 0f
+        }
+        val splitterChance = when {
+            level >= 5 -> 0.12f
+            level >= 3 -> 0.10f
+            else -> 0f
+        }
+        val dasherChance = when {
+            level >= 5 -> 0.18f
+            level >= 4 -> 0.16f
+            level >= 3 -> 0.14f
+            level >= 2 -> 0.12f
+            else -> 0f
+        }
+        val zigzagChance = when {
+            level >= 4 -> 0.20f
+            level >= 3 -> 0.20f
+            level >= 2 -> 0.22f
+            else -> 0.25f
+        }
+        val roll = Random.nextFloat()
+        return when {
+            roll < tankChance -> EnemyType.TANK
+            roll < tankChance + shooterChance -> EnemyType.SHOOTER
+            roll < tankChance + shooterChance + splitterChance -> EnemyType.SPLITTER
+            roll < tankChance + shooterChance + splitterChance + dasherChance -> EnemyType.DASHER
+            roll < tankChance + shooterChance + splitterChance + dasherChance + zigzagChance -> EnemyType.ZIGZAG
+            else -> EnemyType.DRIFTER
+        }
+    }
+
+    private fun randomPickupType(): PickupType {
+        val roll = Random.nextFloat()
+        return when {
+            roll < 0.16f -> PickupType.HEALTH
+            roll < 0.30f -> PickupType.BOMB
+            roll < 0.42f -> PickupType.SHIELD
+            else -> PickupType.POWER_CORE
+        }
+    }
+
+    private fun spawnEnemies(s: GameState, deltaSec: Float): GameState {
+        val bossFightActive = s.boss != null || s.bossDeathTimer > 0f
+        val bossImminent = s.boss == null && s.bossDeathTimer <= 0f &&
+            s.survivalTimeSec >= levelBossSpawnTime() - 3f
+        if (bossFightActive || bossImminent) {
+            return if (s.enemySpawnTimer == 0f) s else s.copy(enemySpawnTimer = 0f)
+        }
+        val baseInterval = levelSpawnInterval() / (1f + (s.wave - 1) * 0.15f)
+        val interval = maxOf(0.28f, baseInterval)
+        var newSpawnTimer = s.enemySpawnTimer + deltaSec
+        var enemies = s.enemies
+        if (newSpawnTimer >= interval) {
+            newSpawnTimer -= interval
+            val type = randomEnemyType(s.currentLevel)
+            val baseSpeed = levelEnemySpeed() + Random.nextFloat() * 0.04f
+            val speed = when (type) {
+                EnemyType.TANK -> baseSpeed * 0.6f
+                EnemyType.SHOOTER -> baseSpeed * 0.8f
+                EnemyType.DASHER -> baseSpeed * 0.75f
+                EnemyType.SPLITTER -> baseSpeed * 0.7f
+                else -> baseSpeed
+            }
+            val x = Random.nextFloat() * 0.9f + 0.05f
+            enemies = enemies + Enemy(
+                xFraction = x,
+                yFraction = -EntitySize.ENEMY_HEIGHT / 2f,
+                speedFractionPerSec = speed,
+                type = type,
+                baseX = x,
+                shootTimer = Random.nextFloat() * 1.5f
+            )
+        }
+        return s.copy(enemies = enemies, enemySpawnTimer = newSpawnTimer)
+    }
+
+    private fun moveEnemiesAndPickups(s: GameState, deltaSec: Float): GameState {
+        var projectiles = s.bossProjectiles
+        val enemies = s.enemies.mapNotNull { e ->
+            var enemy = e.copy(
+                yFraction = e.yFraction + e.speedFractionPerSec * deltaSec,
+                ageSec = e.ageSec + deltaSec,
+                hitFlash = maxOf(0f, e.hitFlash - deltaSec)
+            )
+            when (enemy.type) {
+                EnemyType.ZIGZAG -> {
+                    val newX = (enemy.baseX + sin(enemy.ageSec * 3.5f) * 0.1f).coerceIn(0.03f, 0.97f)
+                    enemy = enemy.copy(xFraction = newX)
+                }
+                EnemyType.SHOOTER -> {
+                    if (enemy.yFraction in 0.05f..0.6f) {
+                        val newTimer = enemy.shootTimer + deltaSec
+                        if (newTimer >= 2.2f) {
+                            enemy = enemy.copy(shootTimer = 0f)
+                            val dx = s.playerXFraction - enemy.xFraction
+                            val dy = s.playerYFraction - enemy.yFraction
+                            val dist = sqrt(dx * dx + dy * dy)
+                            if (dist > 0.001f) {
+                                val speed = 0.18f + s.currentLevel * 0.012f
+                                projectiles = projectiles + BossProjectile(
+                                    xFraction = enemy.xFraction,
+                                    yFraction = enemy.yFraction,
+                                    vx = dx / dist * speed,
+                                    vy = dy / dist * speed
+                                )
+                            }
+                        } else {
+                            enemy = enemy.copy(shootTimer = newTimer)
+                        }
+                    }
+                }
+                EnemyType.DASHER -> {
+                    val phase = enemy.ageSec % 2.8f
+                    if (phase in 1.5f..2.5f) {
+                        val tracking = (s.playerXFraction - enemy.xFraction) * 1.4f * deltaSec
+                        val diving = phase >= 1.9f
+                        enemy = enemy.copy(
+                            xFraction = (enemy.xFraction + tracking).coerceIn(0.04f, 0.96f),
+                            yFraction = if (diving) {
+                                enemy.yFraction + (0.45f + s.currentLevel * 0.04f) * deltaSec
+                            } else {
+                                enemy.yFraction
+                            }
+                        )
+                    }
+                }
+                EnemyType.MITE -> {
+                    val wobble = sin(enemy.ageSec * 7f) * 0.09f * deltaSec
+                    enemy = enemy.copy(
+                        xFraction = (enemy.xFraction + wobble).coerceIn(0.02f, 0.98f)
+                    )
+                }
+                else -> {}
+            }
+            if (enemy.yFraction > 1.2f) null else enemy
+        }
+        val magnetRadius = s.pickupMagnetRadius
+        val pickups = s.pickups.map { p ->
+            val dx = s.playerXFraction - p.xFraction
+            val dy = s.playerYFraction - p.yFraction
+            val distance = sqrt(dx * dx + dy * dy)
+            if (magnetRadius > 0f && distance > 0.001f && distance < magnetRadius) {
+                val pull = 0.55f * deltaSec
+                p.copy(
+                    xFraction = (p.xFraction + dx / distance * pull).coerceIn(0.02f, 0.98f),
+                    yFraction = (p.yFraction + dy / distance * pull).coerceIn(0.02f, 1.1f)
+                )
+            } else {
+                p.copy(yFraction = p.yFraction + maxOf(p.speedFractionPerSec, 0.06f) * deltaSec)
+            }
+        }.filter { it.yFraction <= 1.2f }
+        return s.copy(
+            enemies = enemies,
+            bossProjectiles = projectiles,
+            pickups = pickups
+        )
+    }
+
+    private fun spawnIndependentPickups(s: GameState, deltaSec: Float): GameState {
+        return s
+    }
+
+    private fun moveBoss(s: GameState, deltaSec: Float): GameState {
+        val boss = s.boss ?: return s
+        val newTimer = boss.phaseTimer + deltaSec
+        var projectiles = s.bossProjectiles
+        var newShootTimer = boss.shootTimer
+
+        when (boss.phase) {
+            BossPhase.ENTERING -> {
+                val newY = boss.yFraction + 0.2f * deltaSec
+                newShootTimer += deltaSec
+                if (newY >= 0.12f) {
+                    return s.copy(
+                        boss = boss.copy(
+                            yFraction = 0.12f,
+                            phase = BossPhase.PATROL,
+                            phaseTimer = 0f,
+                            shootTimer = 0f
+                        )
+                    )
+                }
+                val sway = sin(newTimer * 2f) * 0.15f * deltaSec
+                return s.copy(
+                    boss = boss.copy(
+                        xFraction = (boss.xFraction + sway).coerceIn(0.06f, 0.94f),
+                        yFraction = newY,
+                        phaseTimer = newTimer,
+                        shootTimer = newShootTimer
+                    )
+                )
+            }
+
+            BossPhase.PATROL -> {
+                val playerDir = (s.playerXFraction - boss.xFraction).coerceIn(-1f, 1f)
+                val drift = playerDir * levelBossSpeed() * deltaSec
+                val sineOffset = sin(newTimer * 1.2f) * 0.28f * deltaSec
+                val newX = (boss.xFraction + drift + sineOffset).coerceIn(0.06f, 0.94f)
+
+                val baseY = 0.12f
+                val yOsc = sin(newTimer * 1.8f) * 0.025f
+
+                val diveCycle = 6f
+                val diveDuration = 1.4f
+                val diveProgress = (newTimer % diveCycle) / diveDuration
+                val diveOffset = if (diveProgress < 1f) {
+                    if (diveProgress < 0.5f) diveProgress * 2f * 0.12f
+                    else (1f - diveProgress) * 2f * 0.12f
+                } else 0f
+
+                val newY = baseY + yOsc + diveOffset
+
+                val enraged = boss.health < boss.maxHealth * 0.5f
+                newShootTimer += deltaSec
+
+                fun aimedSpeed() =
+                    0.22f + s.currentLevel * 0.025f + Random.nextFloat() * 0.04f
+
+                fun fireAimed(count: Int, spread: Float) {
+                    val baseAngle = atan2(
+                        (s.playerYFraction - newY).toDouble(),
+                        (s.playerXFraction - newX).toDouble()
+                    ).toFloat()
+                    repeat(count) { i ->
+                        val angle = baseAngle + (i - (count - 1) / 2f) * spread
+                        val speed = aimedSpeed()
+                        projectiles = projectiles + BossProjectile(
+                            xFraction = newX,
+                            yFraction = newY,
+                            vx = cos(angle) * speed,
+                            vy = sin(angle) * speed
+                        )
+                    }
+                }
+
+                var spiralAngle = boss.spiralAngle
+                when (boss.pattern) {
+                    BossPattern.AIMED -> {
+                        val interval = if (enraged) levelBossFireInterval() * 0.65f else levelBossFireInterval()
+                        if (newShootTimer >= interval) {
+                            newShootTimer -= interval
+                            fireAimed(if (enraged) levelBossBurst() + 2 else levelBossBurst(), 0.09f)
+                        }
+                    }
+
+                    BossPattern.FAN -> {
+                        val interval = if (enraged) levelBossFireInterval() * 0.8f else levelBossFireInterval() * 1.05f
+                        if (newShootTimer >= interval) {
+                            newShootTimer -= interval
+                            fireAimed(if (enraged) 7 else 5, 0.16f)
+                        }
+                    }
+
+                    BossPattern.SPIRAL -> {
+                        val interval = if (enraged) 0.35f else 0.45f
+                        if (newShootTimer >= interval) {
+                            newShootTimer -= interval
+                            val arms = 2
+                            val speed = 0.16f + s.currentLevel * 0.01f
+                            val step = (Math.PI * 2.0 / arms).toFloat()
+                            repeat(arms) { i ->
+                                val angle = spiralAngle + i * step
+                                projectiles = projectiles + BossProjectile(
+                                    xFraction = newX,
+                                    yFraction = newY,
+                                    vx = cos(angle) * speed,
+                                    vy = sin(angle) * speed
+                                )
+                            }
+                            spiralAngle += 0.26f
+                        }
+                    }
+
+                    BossPattern.RING -> {
+                        val interval = if (enraged) 1.9f else 2.6f
+                        if (newShootTimer >= interval) {
+                            newShootTimer -= interval
+                            val count = if (enraged) 18 else 14
+                            val speed = 0.18f + s.currentLevel * 0.02f
+                            val rotation = newTimer * 0.45f
+                            val step = (Math.PI * 2.0 / count).toFloat()
+                            repeat(count) { i ->
+                                val angle = rotation + i * step
+                                projectiles = projectiles + BossProjectile(
+                                    xFraction = newX,
+                                    yFraction = newY,
+                                    vx = cos(angle) * speed,
+                                    vy = sin(angle) * speed
+                                )
+                            }
+                        }
+                    }
+
+                    BossPattern.LASER_SWEEP -> {
+                        if (s.bossLaser.active) {
+                            newShootTimer = 0f
+                        } else {
+                            val interval = if (enraged) levelBossFireInterval() * 0.8f else levelBossFireInterval()
+                            if (newShootTimer >= interval) {
+                                newShootTimer -= interval
+                                fireAimed(if (enraged) 4 else 3, 0.12f)
+                            }
+                        }
+                    }
+                }
+
+                val telegraphInterval = when (boss.pattern) {
+                    BossPattern.AIMED -> levelBossFireInterval()
+                    BossPattern.FAN -> levelBossFireInterval() * 1.05f
+                    BossPattern.SPIRAL -> if (enraged) 0.35f else 0.45f
+                    BossPattern.RING -> if (enraged) 1.9f else 2.6f
+                    BossPattern.LASER_SWEEP -> levelBossFireInterval()
+                }
+                val attackCharge = (newShootTimer / telegraphInterval).coerceIn(0f, 1f)
+
+                return s.copy(
+                    boss = boss.copy(
+                        xFraction = newX,
+                        yFraction = newY,
+                        phaseTimer = newTimer,
+                        shootTimer = newShootTimer,
+                        spiralAngle = spiralAngle,
+                        attackCharge = attackCharge
+                    ),
+                    bossProjectiles = projectiles
+                )
+            }
+        }
+    }
+
+    private fun moveBossLaser(s: GameState, deltaSec: Float): GameState {
+        if (s.boss == null) return s.copy(bossLaser = BossLaser())
+        if (s.currentLevel < 5) return s.copy(bossLaser = BossLaser())
+
+        var laser = s.bossLaser
+
+        if (!laser.active) {
+            val cooldown = laser.cooldown + deltaSec
+            if (cooldown >= 6.5f) {
+                laser = BossLaser(
+                    active = true,
+                    xFraction = 0.14f + Random.nextFloat() * 0.72f,
+                    chargeTimer = 0f,
+                    cooldown = 0f
+                )
+            } else {
+                return s.copy(bossLaser = laser.copy(cooldown = cooldown))
+            }
+        }
+
+        if (!laser.firing) {
+            laser = laser.copy(chargeTimer = laser.chargeTimer + deltaSec)
+            if (laser.chargeTimer >= 1.6f) {
+                laser = laser.copy(firing = true, fireTimer = 0f)
+            }
+        } else {
+            val fireTimer = laser.fireTimer + deltaSec
+            laser = laser.copy(fireTimer = fireTimer)
+            if (fireTimer >= 1.7f) {
+                laser = BossLaser()
+            }
+        }
+
+        return s.copy(bossLaser = laser)
+    }
+
+    private fun moveBossProjectiles(s: GameState, deltaSec: Float): GameState {
+        return s.copy(
+            bossProjectiles = s.bossProjectiles.map { p ->
+                p.copy(
+                    xFraction = p.xFraction + p.vx * deltaSec,
+                    yFraction = p.yFraction + p.vy * deltaSec
+                )
+            }.filter { it.yFraction <= 1.2f && it.xFraction >= -0.1f && it.xFraction <= 1.1f }
+        )
+    }
+
+    private fun checkBulletEnemyCollisions(s: GameState): GameState {
+        val remainingBullets = mutableListOf<Bullet>()
+        val remainingEnemies = s.enemies.toMutableList()
+        val splitSpawns = mutableListOf<Enemy>()
+        var score = s.score
+        var pickups = s.pickups
+        var boss = s.boss
+        var combo = s.combo
+        var comboTimer = s.comboTimer
+        var bestCombo = s.bestCombo
+        var killsSinceDrop = s.killsSinceDrop
+        var floatingTexts = s.floatingTexts
+        var particles = s.particles
+        var shake = s.shakeAmount
+        var bossDeathTimer = s.bossDeathTimer
+        var bossDeathX = s.bossDeathXFraction
+        var bossDeathY = s.bossDeathYFraction
+        var perfectClear = s.perfectClear
+
+        for (bullet in s.bullets) {
+            var bulletConsumed = false
+
+            val enemyIter = remainingEnemies.listIterator()
+            while (enemyIter.hasNext()) {
+                val enemy = enemyIter.next()
+                if (aabbOverlap(
+                        bullet.xFraction, bullet.yFraction,
+                        EntitySize.BULLET_WIDTH, EntitySize.BULLET_HEIGHT,
+                        enemy.xFraction, enemy.yFraction,
+                        EntitySize.ENEMY_WIDTH, EntitySize.ENEMY_HEIGHT
+                    )
+                ) {
+                    soundManager.hit()
+                    val crit = s.critChance > 0f && Random.nextFloat() < s.critChance
+                    val damage = s.bulletDamage * if (crit) 2 else 1
+                    if (crit) {
+                        floatingTexts = floatingTexts + FloatingText(
+                            "CRIT",
+                            enemy.xFraction,
+                            enemy.yFraction - 0.02f
+                        )
+                    }
+                    val newHealth = enemy.health - damage
+                    if (newHealth <= 0) {
+                        enemyIter.remove()
+                        combo++
+                        comboTimer = 3f
+                        bestCombo = maxOf(bestCombo, combo)
+                        val points = (enemy.type.score * comboMultiplier(combo) * s.scoreMultiplier).toInt()
+                        score += points
+                        floatingTexts = floatingTexts + FloatingText("+$points", enemy.xFraction, enemy.yFraction)
+                        particles = particles + explosionParticles(
+                            enemy.xFraction,
+                            enemy.yFraction,
+                            6,
+                            when (enemy.type) {
+                                EnemyType.TANK -> 0xFF90A4AE
+                                EnemyType.SHOOTER -> 0xFFFF7043
+                                EnemyType.ZIGZAG -> 0xFF4DD0E1
+                                EnemyType.DASHER -> 0xFFFF8A65
+                                EnemyType.SPLITTER -> 0xFFF06292
+                                EnemyType.MITE -> 0xFFC5E1A5
+                                EnemyType.DRIFTER -> 0xFFFFB74D
+                            }
+                        )
+                        if (enemy.type == EnemyType.SPLITTER) {
+                            val childSpeed = enemy.speedFractionPerSec * 1.35f
+                            splitSpawns += Enemy(
+                                xFraction = (enemy.xFraction - 0.02f).coerceIn(0.03f, 0.97f),
+                                yFraction = enemy.yFraction,
+                                speedFractionPerSec = childSpeed,
+                                type = EnemyType.MITE
+                            )
+                            splitSpawns += Enemy(
+                                xFraction = (enemy.xFraction + 0.02f).coerceIn(0.03f, 0.97f),
+                                yFraction = enemy.yFraction,
+                                speedFractionPerSec = childSpeed,
+                                type = EnemyType.MITE
+                            )
+                        }
+                        if (combo % 20 == 0) {
+                            val milestoneBonus = (100 * (combo / 20) * s.scoreMultiplier).toInt()
+                            score += milestoneBonus
+                            floatingTexts = floatingTexts + FloatingText(
+                                "COMBO +$milestoneBonus",
+                                enemy.xFraction,
+                                enemy.yFraction - 0.035f
+                            )
+                            pickups = pickups + Pickup(
+                                xFraction = enemy.xFraction.coerceIn(0.06f, 0.94f),
+                                yFraction = enemy.yFraction.coerceIn(0.06f, 0.9f),
+                                type = PickupType.POWER_CORE,
+                                speedFractionPerSec = 0.07f
+                            )
+                        }
+                        killsSinceDrop++
+                        val guaranteed = killsSinceDrop >= s.dropThreshold
+                        if (guaranteed || Random.nextFloat() < 0.15f + s.dropChanceBonus) {
+                            pickups = pickups + Pickup(
+                                xFraction = enemy.xFraction,
+                                yFraction = enemy.yFraction,
+                                type = if (guaranteed) PickupType.POWER_CORE else randomPickupType(),
+                                speedFractionPerSec = 0.06f
+                            )
+                            if (guaranteed) killsSinceDrop = 0
+                        }
+                    } else {
+                        enemyIter.set(enemy.copy(health = newHealth, hitFlash = 0.22f))
+                    }
+                    if (!bullet.piercing) {
+                        bulletConsumed = true
+                        break
+                    }
+                }
+            }
+
+            if (!bulletConsumed && boss != null) {
+                if (aabbOverlap(
+                        bullet.xFraction, bullet.yFraction,
+                        EntitySize.BULLET_WIDTH, EntitySize.BULLET_HEIGHT,
+                        boss.xFraction, boss.yFraction,
+                        EntitySize.BOSS_WIDTH, EntitySize.BOSS_HEIGHT
+                    )
+                ) {
+                    val crit = s.critChance > 0f && Random.nextFloat() < s.critChance
+                    val damage = s.bulletDamage * if (crit) 2 else 1
+                    if (crit) {
+                        floatingTexts = floatingTexts + FloatingText(
+                            "CRIT",
+                            boss.xFraction,
+                            boss.yFraction - 0.04f
+                        )
+                    }
+                    val newHealth = boss.health - damage
+                    soundManager.bossHit()
+                    if (newHealth <= 0) {
+                        score += ((50 + s.currentLevel * 20) * s.scoreMultiplier).toInt()
+                        if (s.hitsTaken == 0) {
+                            val perfectBonus = ((500 + s.currentLevel * 200) * s.scoreMultiplier).toInt()
+                            score += perfectBonus
+                            perfectClear = true
+                            floatingTexts = floatingTexts +
+                                FloatingText("PERFECT +$perfectBonus", boss.xFraction, boss.yFraction - 0.04f)
+                        }
+                        soundManager.explosion()
+                        particles = particles + explosionParticles(boss.xFraction, boss.yFraction, 28, 0xFFFF7043)
+                        shake = maxOf(shake, 1.4f)
+                        vibrate(120)
+                        bossDeathTimer = 0.9f
+                        bossDeathX = boss.xFraction
+                        bossDeathY = boss.yFraction
+                        boss = null
+                    } else {
+                        boss = boss.copy(health = newHealth)
+                    }
+                    bulletConsumed = true
+                }
+            }
+
+            if (!bulletConsumed) {
+                remainingBullets.add(bullet)
+            }
+        }
+        remainingEnemies.addAll(splitSpawns)
+        val defeated = s.bossJustDefeated || (boss == null && s.boss != null)
+        return s.copy(
+            bullets = remainingBullets,
+            enemies = remainingEnemies,
+            pickups = pickups,
+            score = score,
+            boss = boss,
+            bossJustDefeated = defeated,
+            bossDeathTimer = bossDeathTimer,
+            bossDeathXFraction = bossDeathX,
+            bossDeathYFraction = bossDeathY,
+            combo = combo,
+            comboTimer = comboTimer,
+            bestCombo = bestCombo,
+            perfectClear = perfectClear,
+            killsSinceDrop = killsSinceDrop,
+            floatingTexts = floatingTexts,
+            particles = particles,
+            shakeAmount = shake
+        )
+    }
+
+    private fun checkPlayerCollisions(s: GameState): GameState {
+        var health = s.playerHealth
+        val enemies = s.enemies.toMutableList()
+        val pickups = s.pickups.toMutableList()
+        val boss = s.boss
+        var bombs = s.bombs
+        var combo = s.combo
+        var comboTimer = s.comboTimer
+        var remainingProjectiles = s.bossProjectiles
+        var shieldTimer = s.shieldTimer
+        var hitsTaken = s.hitsTaken
+        var damaged = false
+        var particles = s.particles
+        var shake = s.shakeAmount
+        var emergencyShieldUsed = s.emergencyShieldUsed
+        var floatingTexts = s.floatingTexts
+        var talentChoices = s.talentChoices
+
+        fun registerHit() {
+            if (s.invulnerableTimer > 0f || damaged || shieldTimer > 0f) return
+            damaged = true
+            hitsTaken++
+            if (health <= 1 && s.talentBuild.emergencyShield && !emergencyShieldUsed) {
+                emergencyShieldUsed = true
+                shieldTimer = maxOf(shieldTimer, 2.5f)
+                particles = particles + explosionParticles(
+                    s.playerXFraction,
+                    s.playerYFraction,
+                    18,
+                    0xFF69F0AE
+                )
+                floatingTexts = floatingTexts + FloatingText(
+                    "EMERGENCY SHIELD",
+                    s.playerXFraction,
+                    s.playerYFraction - 0.05f
+                )
+            } else {
+                health--
+            }
+            combo = 0
+            comboTimer = 0f
+            particles = particles + explosionParticles(s.playerXFraction, s.playerYFraction, 12, 0xFFFF5252)
+            shake = maxOf(shake, 1f)
+            vibrate(60)
+            soundManager.explosion()
+        }
+
+        val enemyIter = enemies.iterator()
+        while (enemyIter.hasNext()) {
+            val enemy = enemyIter.next()
+            if (aabbOverlap(
+                    s.playerXFraction, s.playerYFraction,
+                    EntitySize.PLAYER_WIDTH, EntitySize.PLAYER_HEIGHT,
+                    enemy.xFraction, enemy.yFraction,
+                    EntitySize.ENEMY_WIDTH, EntitySize.ENEMY_HEIGHT
+                )
+            ) {
+                enemyIter.remove()
+                registerHit()
+            }
+        }
+
+        if (boss != null && aabbOverlap(
+                s.playerXFraction, s.playerYFraction,
+                EntitySize.PLAYER_WIDTH, EntitySize.PLAYER_HEIGHT,
+                boss.xFraction, boss.yFraction,
+                EntitySize.BOSS_WIDTH, EntitySize.BOSS_HEIGHT
+            )
+        ) {
+            registerHit()
+        }
+
+        val projIter = remainingProjectiles.toMutableList()
+        remainingProjectiles = mutableListOf()
+        for (proj in projIter) {
+            if (aabbOverlap(
+                    s.playerXFraction, s.playerYFraction,
+                    EntitySize.PLAYER_WIDTH, EntitySize.PLAYER_HEIGHT,
+                    proj.xFraction, proj.yFraction,
+                    EntitySize.BULLET_WIDTH * 1.5f, EntitySize.BULLET_HEIGHT * 1.5f
+                )
+            ) {
+                registerHit()
+            } else {
+                remainingProjectiles.add(proj)
+            }
+        }
+
+        if (s.bossLaser.firing) {
+            val laserHalfWidth = 0.035f
+            if (abs(s.playerXFraction - s.bossLaser.xFraction) < laserHalfWidth + EntitySize.PLAYER_WIDTH / 2f) {
+                registerHit()
+            }
+        }
+
+        val pickupIter = pickups.iterator()
+        while (pickupIter.hasNext()) {
+            val pickup = pickupIter.next()
+            if (aabbOverlap(
+                    s.playerXFraction, s.playerYFraction,
+                    EntitySize.PLAYER_WIDTH, EntitySize.PLAYER_HEIGHT,
+                    pickup.xFraction, pickup.yFraction,
+                    EntitySize.PICKUP_SIZE, EntitySize.PICKUP_SIZE
+                )
+            ) {
+                pickupIter.remove()
+                soundManager.powerup()
+                when (pickup.type) {
+                    PickupType.POWER_CORE -> {
+                        if (talentChoices.isEmpty()) {
+                            talentChoices = rollTalentChoices(s.talentBuild)
+                        }
+                    }
+                    PickupType.HEALTH -> health = minOf(s.playerMaxHealth, health + 1)
+                    PickupType.BOMB -> bombs = minOf(9, bombs + 1)
+                    PickupType.SHIELD -> shieldTimer = maxOf(shieldTimer, 6f)
+                }
+            }
+        }
+
+        return s.copy(
+            playerHealth = health,
+            enemies = enemies,
+            pickups = pickups,
+            bombs = bombs,
+            combo = combo,
+            comboTimer = comboTimer,
+            bossProjectiles = remainingProjectiles,
+            shieldTimer = shieldTimer,
+            hitsTaken = hitsTaken,
+            emergencyShieldUsed = emergencyShieldUsed,
+            talentChoices = talentChoices,
+            invulnerableTimer = if (damaged) s.invulnerableDuration else s.invulnerableTimer,
+            floatingTexts = floatingTexts,
+            particles = particles,
+            shakeAmount = shake
+        )
+    }
+
+    private fun GameState.withTalentBuild(build: TalentBuild): GameState = copy(
+        talentBuild = build,
+        playerMaxHealth = build.maxHealth,
+        playerHealth = playerHealth.coerceAtMost(build.maxHealth),
+        fireIntervalMs = build.fireIntervalMs,
+        hasPiercing = build.hasPiercing,
+        extraShooterCount = build.extraShooterCount,
+        bulletDamage = build.bulletDamage,
+        critChance = build.critChance,
+        pickupMagnetRadius = build.pickupMagnetRadius,
+        scoreMultiplier = build.scoreMultiplier,
+        dropThreshold = build.dropThreshold,
+        dropChanceBonus = build.dropChanceBonus,
+        invulnerableDuration = build.invulnerableDuration,
+        bombDamage = build.bombDamage,
+        healPerWave = build.healPerWave
+    )
+
+    private fun aabbOverlap(
+        cx1: Float, cy1: Float, w1: Float, h1: Float,
+        cx2: Float, cy2: Float, w2: Float, h2: Float
+    ): Boolean {
+        val left1 = cx1 - w1 / 2f
+        val right1 = cx1 + w1 / 2f
+        val top1 = cy1 - h1 / 2f
+        val bottom1 = cy1 + h1 / 2f
+        val left2 = cx2 - w2 / 2f
+        val right2 = cx2 + w2 / 2f
+        val top2 = cy2 - h2 / 2f
+        val bottom2 = cy2 + h2 / 2f
+        return left1 < right2 && right1 > left2 && top1 < bottom2 && bottom1 > top2
+    }
+}
