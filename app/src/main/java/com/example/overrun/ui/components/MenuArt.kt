@@ -41,12 +41,13 @@ internal inline fun DrawScope.inUnits(
     cy: Float,
     unit: Float,
     degrees: Float = 0f,
+    unitY: Float = unit,
     block: DrawScope.() -> Unit
 ) {
     withTransform({
         translate(cx, cy)
         rotate(degrees, pivot = Offset.Zero)
-        scale(unit, unit, pivot = Offset.Zero)
+        scale(unit, unitY, pivot = Offset.Zero)
     }, block)
 }
 
@@ -98,8 +99,8 @@ fun DrawScope.drawOverrunShip(cx: Float, cy: Float, unit: Float, time: Float, ph
 }
 
 /** The flagship. Unit space: spans about 2.4 each way, with its prongs reaching down to 1.3. */
-fun DrawScope.drawDreadnought(cx: Float, cy: Float, unit: Float, time: Float) {
-    inUnits(cx, cy, unit) {
+fun DrawScope.drawDreadnought(cx: Float, cy: Float, unit: Float, time: Float, unitY: Float = unit) {
+    inUnits(cx, cy, unit, unitY = unitY) {
         val heat = 0.75f + 0.25f * sin(time * 1.6f)
         softGlow(Offset(0f, 0.5f), 2.6f, Color(0xFFFF2B3A), 0.2f * heat)
 
