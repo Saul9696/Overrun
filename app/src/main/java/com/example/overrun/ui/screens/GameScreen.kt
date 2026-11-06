@@ -372,13 +372,7 @@ fun GameScreen(
             }
 
             for (pickup in state.pickups) {
-                drawPickup(
-                    pickup.xFraction,
-                    pickup.yFraction,
-                    pickup.type,
-                    state.survivalTimeSec,
-                    Color(theme.accent)
-                )
+                drawPickup(pickup, state.survivalTimeSec)
             }
 
             drawPlayer(
@@ -489,10 +483,11 @@ fun GameScreen(
             val alpha = (state.supplyDropBannerTimer / 3f).coerceIn(0f, 1f)
             val pulse = 0.75f + 0.25f * sin(state.survivalTimeSec * 11f)
             Text(
-                text = "FRIENDLY SUPPLY DROP",
-                color = Color(0xFFFFD54F).copy(alpha = alpha * pulse),
-                fontSize = 24.sp,
+                text = "SUPPLIES FROM THE ARKS",
+                color = Color(0xFFFFD98A).copy(alpha = alpha * pulse),
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
+                letterSpacing = 3.sp,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(bottom = 118.dp)
@@ -1247,231 +1242,6 @@ private fun DrawScope.drawBullet(xFraction: Float, yFraction: Float, piercing: B
     }
     drawPath(bolt, Brush.verticalGradient(listOf(glow, glow.copy(alpha = 0f)), startY = top, endY = top + length))
     drawOval(Color.White, Offset(cx - half * 0.46f, top + half * 0.3f), Size(half * 0.92f, length * 0.3f))
-}
-
-private fun DrawScope.drawSupplyShip(xFraction: Float, timer: Float, time: Float) {
-    val w = size.width
-    val h = size.height
-    val duration = 3.8f
-    val appear = ((duration - timer) / 0.55f).coerceIn(0f, 1f)
-    val fade = (timer / 0.55f).coerceIn(0f, 1f)
-    val alpha = (appear * fade).coerceIn(0f, 1f)
-    if (alpha <= 0.01f) return
-
-    val cx = xFraction * w
-    val cy = 0.075f * h + (1f - appear) * -0.1f * h + sin(time * 2.3f) * h * 0.006f
-    val s = minOf(w, h) * 0.095f
-
-    val beamTop = cy + s * 0.34f
-    val beamBottom = h * 0.52f
-    val beam = Path().apply {
-        moveTo(cx - s * 0.16f, beamTop)
-        lineTo(cx + s * 0.16f, beamTop)
-        lineTo(cx + s * 0.62f, beamBottom)
-        lineTo(cx - s * 0.62f, beamBottom)
-        close()
-    }
-    drawPath(
-        path = beam,
-        brush = Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF80DEEA).copy(alpha = 0.24f * alpha),
-                Color(0xFF4DD0E1).copy(alpha = 0.08f * alpha),
-                Color.Transparent
-            ),
-            startY = beamTop,
-            endY = beamBottom
-        )
-    )
-    for (i in 0..2) {
-        val p = ((time * 0.65f + i / 3f) % 1f)
-        val y = beamTop + (beamBottom - beamTop) * p
-        val half = s * 0.16f + s * 0.46f * p
-        drawLine(
-            color = Color(0xFFB2EBF2).copy(alpha = (1f - p) * 0.45f * alpha),
-            start = Offset(cx - half, y),
-            end = Offset(cx + half, y),
-            strokeWidth = 1.5.dp.toPx()
-        )
-    }
-
-    for (side in listOf(-1f, 1f)) {
-        val ex = cx + side * s * 0.56f
-        val ey = cy + s * 0.20f
-        val flicker = 0.7f + 0.3f * sin(time * 30f + side * 1.7f)
-        drawCircle(Color(0xFF4DD0E1).copy(alpha = 0.30f * alpha * flicker), s * 0.22f, Offset(ex, ey))
-        drawCircle(Color(0xFFB2EBF2).copy(alpha = 0.75f * alpha * flicker), s * 0.09f, Offset(ex, ey))
-        drawCircle(Color.White.copy(alpha = 0.9f * alpha), s * 0.035f, Offset(ex, ey))
-    }
-
-    drawRoundRect(
-        color = Color.Black.copy(alpha = 0.35f * alpha),
-        topLeft = Offset(cx - s * 0.72f, cy + s * 0.12f),
-        size = Size(s * 1.44f, s * 0.34f),
-        cornerRadius = CornerRadius(s * 0.16f)
-    )
-
-    for (side in listOf(-1f, 1f)) {
-        val px = cx + side * s * 0.58f
-        drawRoundRect(
-            color = Color(0xFF90CAF9).copy(alpha = alpha),
-            topLeft = Offset(px - s * 0.12f, cy - s * 0.18f),
-            size = Size(s * 0.24f, s * 0.38f),
-            cornerRadius = CornerRadius(s * 0.09f)
-        )
-        drawRoundRect(
-            color = Color(0xFF1565C0).copy(alpha = 0.6f * alpha),
-            topLeft = Offset(px - s * 0.12f, cy - s * 0.18f),
-            size = Size(s * 0.24f, s * 0.38f),
-            cornerRadius = CornerRadius(s * 0.09f),
-            style = Stroke(width = s * 0.018f)
-        )
-    }
-
-    drawRoundRect(
-        color = Color(0xFFE3F2FD).copy(alpha = alpha),
-        topLeft = Offset(cx - s * 0.68f, cy - s * 0.26f),
-        size = Size(s * 1.36f, s * 0.54f),
-        cornerRadius = CornerRadius(s * 0.20f)
-    )
-    drawRoundRect(
-        color = Color(0xFF1976D2).copy(alpha = 0.8f * alpha),
-        topLeft = Offset(cx - s * 0.68f, cy - s * 0.26f),
-        size = Size(s * 1.36f, s * 0.54f),
-        cornerRadius = CornerRadius(s * 0.20f),
-        style = Stroke(width = s * 0.026f)
-    )
-
-    drawRoundRect(
-        color = Color(0xFF4DD0E1).copy(alpha = alpha),
-        topLeft = Offset(cx - s * 0.26f, cy - s * 0.20f),
-        size = Size(s * 0.52f, s * 0.20f),
-        cornerRadius = CornerRadius(s * 0.09f)
-    )
-    drawRoundRect(
-        color = Color(0xFF006064).copy(alpha = 0.7f * alpha),
-        topLeft = Offset(cx - s * 0.26f, cy - s * 0.20f),
-        size = Size(s * 0.52f, s * 0.20f),
-        cornerRadius = CornerRadius(s * 0.09f),
-        style = Stroke(width = s * 0.016f)
-    )
-    drawLine(
-        color = Color.White.copy(alpha = 0.45f * alpha),
-        start = Offset(cx - s * 0.17f, cy - s * 0.14f),
-        end = Offset(cx - s * 0.02f, cy - s * 0.14f),
-        strokeWidth = 1.5.dp.toPx()
-    )
-
-    drawRoundRect(
-        color = Color(0xFF26C6DA).copy(alpha = 0.9f * alpha),
-        topLeft = Offset(cx - s * 0.20f, cy + s * 0.26f),
-        size = Size(s * 0.40f, s * 0.12f),
-        cornerRadius = CornerRadius(s * 0.04f)
-    )
-    drawRoundRect(
-        color = Color(0xFF00ACC1).copy(alpha = 0.85f * alpha),
-        topLeft = Offset(cx - s * 0.46f, cy + s * 0.06f),
-        size = Size(s * 0.92f, s * 0.045f),
-        cornerRadius = CornerRadius(s * 0.02f)
-    )
-    drawCircle(Color(0xFF66BB6A).copy(alpha = alpha), s * 0.06f, Offset(cx, cy + s * 0.07f))
-    drawCircle(Color.White.copy(alpha = 0.8f * alpha), s * 0.025f, Offset(cx, cy + s * 0.07f))
-
-    for (i in 0..2) {
-        val blink = 0.55f + 0.45f * sin(time * 4.5f + i * 2.1f)
-        val lx = cx + (i - 1) * s * 0.38f
-        drawCircle(Color(0xFF69F0AE).copy(alpha = blink * alpha), s * 0.028f, Offset(lx, cy - s * 0.30f))
-    }
-}
-
-private fun DrawScope.drawPickup(
-    xFraction: Float,
-    yFraction: Float,
-    type: PickupType,
-    time: Float,
-    accent: Color
-) {
-    val w = size.width
-    val h = size.height
-    val color = when (type) {
-        PickupType.POWER_CORE -> accent
-        PickupType.HEALTH -> Color(0xFF66BB6A)
-        PickupType.BOMB -> Color(0xFFFFCA28)
-        PickupType.SHIELD -> Color(0xFF29B6F6)
-    }
-    val cx = xFraction * w
-    val cy = yFraction * h
-    val radius = EntitySize.PICKUP_SIZE * w / 2f
-
-    if (type != PickupType.POWER_CORE) {
-        drawCircle(color = color, radius = radius, center = Offset(cx, cy))
-    }
-
-    when (type) {
-        PickupType.POWER_CORE -> {
-            drawCircle(accent.copy(alpha = 0.12f), radius * 2.2f, Offset(cx, cy))
-            drawCircle(accent.copy(alpha = 0.26f), radius * 1.45f, Offset(cx, cy))
-            drawCircle(Color.White.copy(alpha = 0.95f), radius * 0.52f, Offset(cx, cy))
-            drawCircle(
-                color = accent,
-                radius = radius * 0.84f,
-                center = Offset(cx, cy),
-                style = Stroke(width = radius * 0.24f)
-            )
-            for (i in 0..2) {
-                val angle = time * 2.4f + i * (2f * PI.toFloat() / 3f)
-                drawCircle(
-                    color = Color.White,
-                    radius = radius * 0.14f,
-                    center = Offset(
-                        cx + cos(angle) * radius * 0.84f,
-                        cy + sin(angle) * radius * 0.84f
-                    )
-                )
-            }
-            drawLine(
-                color = Color.White.copy(alpha = 0.75f),
-                start = Offset(cx - radius * 0.55f, cy),
-                end = Offset(cx + radius * 0.55f, cy),
-                strokeWidth = radius * 0.1f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color.White.copy(alpha = 0.75f),
-                start = Offset(cx, cy - radius * 0.55f),
-                end = Offset(cx, cy + radius * 0.55f),
-                strokeWidth = radius * 0.1f,
-                cap = StrokeCap.Round
-            )
-        }
-        PickupType.HEALTH -> {
-            val arm = radius * 0.55f
-            drawRect(Color.White, Offset(cx - arm, cy - arm * 0.28f), Size(arm * 2f, arm * 0.56f))
-            drawRect(Color.White, Offset(cx - arm * 0.28f, cy - arm), Size(arm * 0.56f, arm * 2f))
-        }
-        PickupType.BOMB -> {
-            drawCircle(Color(0xFF3E2723), radius * 0.55f, Offset(cx, cy))
-            drawLine(Color(0xFFFFEB3B), Offset(cx + radius * 0.35f, cy - radius * 0.35f), Offset(cx + radius * 0.7f, cy - radius * 0.8f), strokeWidth = radius * 0.16f)
-        }
-        PickupType.SHIELD -> {
-            val shieldPath = Path().apply {
-                moveTo(cx, cy - radius * 0.62f)
-                lineTo(cx + radius * 0.46f, cy - radius * 0.32f)
-                lineTo(cx + radius * 0.36f, cy + radius * 0.34f)
-                lineTo(cx, cy + radius * 0.62f)
-                lineTo(cx - radius * 0.36f, cy + radius * 0.34f)
-                lineTo(cx - radius * 0.46f, cy - radius * 0.32f)
-                close()
-            }
-            drawPath(shieldPath, Color.White)
-            drawLine(
-                color = Color(0xFF29B6F6),
-                start = Offset(cx, cy - radius * 0.42f),
-                end = Offset(cx, cy + radius * 0.42f),
-                strokeWidth = radius * 0.16f
-            )
-        }
-    }
 }
 
 internal fun DrawScope.drawBossHealthBar(

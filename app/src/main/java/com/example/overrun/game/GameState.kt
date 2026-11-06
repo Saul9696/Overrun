@@ -11,7 +11,7 @@ object EntitySize {
     const val ENEMY_HEIGHT = 0.06f
     const val BULLET_WIDTH = 0.02f
     const val BULLET_HEIGHT = 0.04f
-    const val PICKUP_SIZE = 0.03f
+    const val PICKUP_SIZE = 0.055f
     const val BOSS_WIDTH = 0.13f
     const val BOSS_HEIGHT = 0.15f
 }
@@ -52,7 +52,10 @@ data class Pickup(
     val xFraction: Float,
     val yFraction: Float,
     val type: PickupType,
-    val speedFractionPerSec: Float
+    val speedFractionPerSec: Float,
+    /** If set, the pod stops here and hovers for [holdSec] so it can't be missed. */
+    val holdY: Float? = null,
+    val holdSec: Float = 0f
 )
 
 data class FloatingText(
@@ -94,6 +97,11 @@ data class Blast(
 const val LASER_HALF_WIDTH = 0.035f
 const val LASER_CHARGE_SECONDS = 1.6f
 const val LASER_FIRE_SECONDS = 1.7f
+
+/** The supply run before each boss: how long the ship stays, and where its pods hover. */
+const val SUPPLY_RUN_SECONDS = 6.5f
+const val SUPPLY_LEAD_SECONDS = 9.5f
+const val SUPPLY_HOVER_Y = 0.85f
 
 /** How long a destroyed boss takes to break apart before the level ends. */
 const val BOSS_DEATH_SECONDS = 2.4f
@@ -207,6 +215,7 @@ data class GameState(
     val supplyDropBannerTimer: Float = 0f,
     val supplyShipTimer: Float = 0f,
     val supplyShipX: Float = 0.5f,
+    val supplyPodsDropped: Int = 0,
     val levelBannerTimer: Float = 0f,
     val bossWarningTimer: Float = 0f,
     val bombFlashTimer: Float = 0f,

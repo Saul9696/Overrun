@@ -672,26 +672,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (s.boss == null && s.bossDeathTimer <= 0f && !s.bossSupplyDropped &&
-            s.survivalTimeSec >= levelBossSpawnTime() - 4.5f
+            s.survivalTimeSec >= levelBossSpawnTime() - SUPPLY_LEAD_SECONDS
         ) {
-            val dropX = 0.3f + Random.nextFloat() * 0.4f
-            val supplies = listOf(PickupType.HEALTH, PickupType.BOMB, PickupType.SHIELD)
+            soundManager.powerup()
             s = s.copy(
                 bossSupplyDropped = true,
                 supplyDropBannerTimer = 3f,
-                supplyShipTimer = 3.8f,
-                supplyShipX = dropX,
-                pickups = s.pickups + supplies.mapIndexed { i, type ->
-                    Pickup(
-                        xFraction = (dropX + (i - 1) * 0.14f).coerceIn(0.08f, 0.92f),
-                        yFraction = 0.14f + i * 0.035f,
-                        type = type,
-                        speedFractionPerSec = 0.075f
-                    )
-                },
-                floatingTexts = s.floatingTexts +
-                    FloatingText("SUPPLY DROP", dropX, 0.28f),
-                particles = s.particles + explosionParticles(dropX, 0.12f, 14, 0xFF80DEEA)
+                supplyShipTimer = SUPPLY_RUN_SECONDS,
+                supplyShipX = 0.3f + Random.nextFloat() * 0.4f,
+                supplyPodsDropped = 0
+            )
+        }
+
+        // The ship releases its pods one at a time once it has arrived and opened its bay.
+        val supplyElapsed = SUPPLY_RUN_SECONDS - s.supplyShipTimer
+        if (s.supplyShipTimer > 0f && s.supplyPodsDropped < 3 &&
+            supplyElapsed >= 1.6f + s.supplyPodsDropped * 0.6f
+        ) {
+            val i = s.supplyPodsDropped
+            val podX = (s.supplyShipX + (i - 1) * 0.15f).coerceIn(0.08f, 0.92f)
+            s = s.copy(
+                supplyPodsDropped = i + 1,
+                pickups = s.pickups + Pickup(
+                    xFraction = podX,
+                    yFraction = 0.29f,
+                    type = listOf(PickupType.HEALTH, PickupType.BOMB, PickupType.SHIELD)[i],
+                    speedFractionPerSec = 0.22f,
+                    holdY = SUPPLY_HOVER_Y,
+                    holdSec = 6f
+                ),
+                particles = s.particles + impactSparks(podX, 0.29f, 0xFFFFC56B, 5)
             )
         }
 
@@ -881,7 +891,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun spawnEnemies(s: GameState, deltaSec: Float): GameState {
         val bossFightActive = s.boss != null || s.bossDeathTimer > 0f
         val bossImminent = s.boss == null && s.bossDeathTimer <= 0f &&
-            s.survivalTimeSec >= levelBossSpawnTime() - 3f
+            s.survivalTimeSec >= levelBossSpawnTime() - (SUPPLY_LEAD_SECONDS - 1.5f)
         if (bossFightActive || bossImminent) {
             return if (s.enemySpawnTimer == 0f) s else s.copy(enemySpawnTimer = 0f)
         }
@@ -984,6 +994,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     xFraction = (p.xFraction + dx / distance * pull).coerceIn(0.02f, 0.98f),
                     yFraction = (p.yFraction + dy / distance * pull).coerceIn(0.02f, 1.1f)
                 )
+            } else if (p.holdY != null && p.yFraction >= p.holdY && p.holdSec > 0f) {
+                p.copy(holdSec = p.holdSec - deltaSec)
             } else {
                 p.copy(yFraction = p.yFraction + maxOf(p.speedFractionPerSec, 0.06f) * deltaSec)
             }
@@ -1439,6 +1451,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var emergencyShieldUsed = s.emergencyShieldUsed
         var floatingTexts = s.floatingTexts
         var talentChoices = s.talentChoices
+        var blasts = s.blasts
 
         fun registerHit() {
             if (s.invulnerableTimer > 0f || damaged || shieldTimer > 0f) return
@@ -1528,6 +1541,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 pickupIter.remove()
                 soundManager.powerup()
+                val (label, color) = when (pickup.type) {
+                    PickupType.POWER_CORE -> "POWER CORE" to 0xFFFFC56B
+                    PickupType.HEALTH -> "+1 LIFE" to 0xFFFF6B6B
+                    PickupType.BOMB -> "+1 BOMB" to 0xFFFFA24A
+                    PickupType.SHIELD -> "SHIELD" to 0xFF4FC3F7
+                }
+                floatingTexts = floatingTexts + FloatingText(label, pickup.xFraction, pickup.yFraction - 0.03f)
+                blasts = blasts + Blast(pickup.xFraction, pickup.yFraction, 0.13f, 0.4f, color, BlastKind.RING)
+                particles = particles + impactSparks(pickup.xFraction, pickup.yFraction, color, 8)
                 when (pickup.type) {
                     PickupType.POWER_CORE -> {
                         if (talentChoices.isEmpty()) {
@@ -1558,6 +1580,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hitStopTimer = if (damaged) maxOf(s.hitStopTimer, 0.08f) else s.hitStopTimer,
             floatingTexts = floatingTexts,
             particles = particles,
+            blasts = blasts,
             shakeAmount = shake
         )
     }
