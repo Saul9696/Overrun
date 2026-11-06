@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.overrun.ui.components.drawSparkShip
 import com.example.overrun.game.Boss
 import com.example.overrun.game.BossLaser
 import com.example.overrun.game.bossSpawnTimeForLevel
@@ -383,7 +384,7 @@ fun GameScreen(
                     state.playerXFraction * size.width,
                     state.playerYFraction * size.height
                 )
-                val shieldRadius = EntitySize.PLAYER_WIDTH * size.width * 0.85f
+                val shieldRadius = EntitySize.PLAYER_WIDTH * size.width * 1.4f
                 drawCircle(
                     color = Color(0xFF29B6F6).copy(alpha = 0.16f),
                     radius = shieldRadius * 1.15f,
@@ -1038,212 +1039,12 @@ private fun DrawScope.drawPlanet(
 
 private fun DrawScope.drawPlayer(xFraction: Float, yFraction: Float, invulnerable: Boolean, time: Float) {
     if (invulnerable && (time * 12f).toInt() % 2 == 0) return
-    val w = size.width
-    val h = size.height
-    val pw = EntitySize.PLAYER_WIDTH * w
-    val ph = EntitySize.PLAYER_HEIGHT * h
-    val bob = sin(time * 2.6f) * ph * 0.025f
-    val cx = xFraction * w
-    val cy = yFraction * h + bob
-
-    val suitColor = Color(0xFFF5F5F5)
-    val suitShade = Color(0xFFCFD8DC)
-    val armorColor = Color(0xFF546E7A)
-    val visorColor = Color(0xFF29B6F6)
-    val accentColor = Color(0xFFFF9800)
-    val bootColor = Color(0xFF37474F)
-    val gloveColor = Color(0xFF455A64)
-    val beaconColor = Color(0xFF00E676)
-    val pulse = 0.8f + 0.2f * sin(time * 5f)
-
-    val bodyLeft = cx - pw * 0.22f
-    val bodyRight = cx + pw * 0.22f
-    val bodyTop = cy - ph * 0.20f
-    val bodyBottom = cy + ph * 0.20f
-    val nozzleY = bodyBottom + ph * 0.10f
-
-    val flicker = 0.75f + 0.25f * sin(time * 22f + 1.3f)
-    for (side in listOf(-1f, 1f)) {
-        val nx = cx + side * pw * 0.18f
-        val flameLen = ph * (0.20f + 0.10f * flicker)
-        val flamePath = Path().apply {
-            moveTo(nx - pw * 0.07f, nozzleY)
-            lineTo(nx + pw * 0.07f, nozzleY)
-            lineTo(nx + pw * 0.025f, nozzleY + flameLen)
-            lineTo(nx, nozzleY + flameLen * 1.3f)
-            lineTo(nx - pw * 0.025f, nozzleY + flameLen)
-            close()
-        }
-        drawPath(flamePath, Color(0xFFFF6D00).copy(alpha = 0.55f))
-        val innerPath = Path().apply {
-            moveTo(nx - pw * 0.035f, nozzleY)
-            lineTo(nx + pw * 0.035f, nozzleY)
-            lineTo(nx, nozzleY + flameLen * 0.85f)
-            close()
-        }
-        drawPath(innerPath, Color(0xFFFFF176).copy(alpha = 0.9f))
-    }
-
-    drawRoundRect(
-        color = armorColor,
-        topLeft = Offset(cx - pw * 0.20f, bodyTop + ph * 0.02f),
-        size = Size(pw * 0.40f, ph * 0.34f),
-        cornerRadius = CornerRadius(pw * 0.06f)
-    )
-    for (side in listOf(-1f, 1f)) {
-        drawRoundRect(
-            color = Color(0xFF263238),
-            topLeft = Offset(cx + side * pw * 0.18f - pw * 0.05f, bodyBottom + ph * 0.02f),
-            size = Size(pw * 0.10f, ph * 0.09f),
-            cornerRadius = CornerRadius(pw * 0.02f)
-        )
-    }
-
-    val armTop = cy - ph * 0.15f
-    val armH = ph * 0.30f
-    val armW = pw * 0.10f
-    drawRoundRect(
-        color = suitShade,
-        topLeft = Offset(bodyLeft - armW, armTop),
-        size = Size(armW, armH),
-        cornerRadius = CornerRadius(pw * 0.03f)
-    )
-    drawRoundRect(
-        color = suitShade,
-        topLeft = Offset(bodyRight, armTop),
-        size = Size(armW, armH),
-        cornerRadius = CornerRadius(pw * 0.03f)
-    )
-
-    drawRoundRect(
-        color = suitColor,
-        topLeft = Offset(bodyLeft, bodyTop),
-        size = Size(bodyRight - bodyLeft, bodyBottom - bodyTop),
-        cornerRadius = CornerRadius(pw * 0.1f)
-    )
-    drawRoundRect(
-        color = suitShade,
-        topLeft = Offset(cx - pw * 0.16f, cy - ph * 0.05f),
-        size = Size(pw * 0.32f, ph * 0.16f),
-        cornerRadius = CornerRadius(pw * 0.04f)
-    )
-    drawRect(
-        color = accentColor.copy(alpha = 0.9f),
-        topLeft = Offset(bodyLeft + pw * 0.03f, cy + ph * 0.02f),
-        size = Size(pw * 0.10f, ph * 0.12f)
-    )
-
-    drawRoundRect(
-        color = accentColor,
-        topLeft = Offset(bodyLeft - pw * 0.16f, bodyTop - ph * 0.02f),
-        size = Size(pw * 0.26f, ph * 0.16f),
-        cornerRadius = CornerRadius(pw * 0.06f)
-    )
-    drawRoundRect(
-        color = Color(0xFFE65100),
-        topLeft = Offset(bodyLeft - pw * 0.14f, bodyTop + ph * 0.03f),
-        size = Size(pw * 0.20f, ph * 0.03f),
-        cornerRadius = CornerRadius(pw * 0.015f)
-    )
-    drawRoundRect(
-        color = armorColor,
-        topLeft = Offset(bodyRight - pw * 0.11f, bodyTop),
-        size = Size(pw * 0.14f, ph * 0.10f),
-        cornerRadius = CornerRadius(pw * 0.04f)
-    )
-
-    val gunX = bodyRight + pw * 0.10f
-    drawRoundRect(
-        color = Color(0xFF263238),
-        topLeft = Offset(gunX, cy - ph * 0.22f),
-        size = Size(pw * 0.09f, ph * 0.40f),
-        cornerRadius = CornerRadius(pw * 0.02f)
-    )
-    drawRect(
-        color = accentColor,
-        topLeft = Offset(gunX, cy - ph * 0.22f),
-        size = Size(pw * 0.09f, ph * 0.05f)
-    )
-    drawCircle(
-        color = Color(0xFFFFEB3B),
-        radius = pw * 0.025f,
-        center = Offset(gunX + pw * 0.045f, cy - ph * 0.20f)
-    )
-
-    val gloveR = pw * 0.06f
-    drawCircle(gloveColor, gloveR, Offset(bodyLeft - armW / 2f, armTop + armH))
-    drawCircle(gloveColor, gloveR, Offset(bodyRight + armW / 2f, armTop + armH))
-
-    val bootW = pw * 0.18f
-    val bootH = ph * 0.09f
-    val bootY = bodyBottom
-    drawRoundRect(
-        color = bootColor,
-        topLeft = Offset(cx - pw * 0.32f, bootY),
-        size = Size(bootW, bootH),
-        cornerRadius = CornerRadius(pw * 0.03f)
-    )
-    drawRoundRect(
-        color = bootColor,
-        topLeft = Offset(cx + pw * 0.14f, bootY),
-        size = Size(bootW, bootH),
-        cornerRadius = CornerRadius(pw * 0.03f)
-    )
-
-    val helmetTop = cy - ph * 0.48f
-    val helmetH = ph * 0.30f
-    drawRoundRect(
-        color = suitColor,
-        topLeft = Offset(cx - pw * 0.30f, helmetTop),
-        size = Size(pw * 0.60f, helmetH),
-        cornerRadius = CornerRadius(pw * 0.15f)
-    )
-    drawRoundRect(
-        color = suitShade,
-        topLeft = Offset(cx - pw * 0.26f, helmetTop + helmetH * 0.78f),
-        size = Size(pw * 0.52f, helmetH * 0.16f),
-        cornerRadius = CornerRadius(pw * 0.03f)
-    )
-
-    val facePath = Path().apply {
-        moveTo(cx - pw * 0.06f, helmetTop + helmetH * 0.12f)
-        lineTo(cx + pw * 0.26f, helmetTop + helmetH * 0.18f)
-        lineTo(cx + pw * 0.22f, helmetTop + helmetH * 0.68f)
-        lineTo(cx - pw * 0.06f, helmetTop + helmetH * 0.74f)
-        close()
-    }
-    drawPath(facePath, visorColor)
-    drawRect(
-        color = Color.White.copy(alpha = 0.30f),
-        topLeft = Offset(cx + pw * 0.02f, helmetTop + helmetH * 0.24f),
-        size = Size(pw * 0.16f, helmetH * 0.12f)
-    )
-    drawLine(
-        color = accentColor,
-        start = Offset(cx - pw * 0.30f, helmetTop + helmetH * 0.42f),
-        end = Offset(cx - pw * 0.06f, helmetTop + helmetH * 0.42f),
-        strokeWidth = pw * 0.03f
-    )
-
-    val antennaBase = Offset(cx - pw * 0.22f, helmetTop + helmetH * 0.10f)
-    val antennaTip = Offset(cx - pw * 0.32f, helmetTop - ph * 0.12f)
-    drawLine(armorColor, antennaBase, antennaTip, strokeWidth = pw * 0.022f)
-    drawCircle(
-        color = beaconColor.copy(alpha = 0.30f * pulse),
-        radius = pw * 0.10f * pulse,
-        center = antennaTip
-    )
-    drawCircle(beaconColor, pw * 0.035f, antennaTip)
-
-    drawCircle(
-        color = beaconColor.copy(alpha = 0.25f * pulse),
-        radius = pw * 0.12f * pulse,
-        center = Offset(cx, cy + ph * 0.08f)
-    )
-    drawCircle(
-        color = beaconColor,
-        radius = pw * 0.04f,
-        center = Offset(cx, cy + ph * 0.08f)
+    val bob = sin(time * 2.6f) * size.height * 0.002f
+    drawSparkShip(
+        cx = xFraction * size.width,
+        cy = yFraction * size.height + bob,
+        unit = EntitySize.PLAYER_WIDTH * size.width * 1.05f,
+        time = time
     )
 }
 

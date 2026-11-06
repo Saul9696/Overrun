@@ -1,6 +1,5 @@
 package com.example.overrun.ui.components
 
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -21,28 +20,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val Hull = Color(0xFFE8F5FF)
-private val HullMid = Color(0xFFB8D4EA)
-private val HullShade = Color(0xFF5F81A8)
-private val Steel = Color(0xFF2E4C7A)
-private val SteelDark = Color(0xFF16243F)
-private val Thrust = Color(0xFF57D8FF)
-private val Amber = Color(0xFFFF9800)
-
-data class MonsterPalette(val light: Color, val mid: Color, val dark: Color, val eye: Color)
-
-val BroodPalette = MonsterPalette(
-    light = Color(0xFFB04FD0),
-    mid = Color(0xFF5A1480),
-    dark = Color(0xFF1B0326),
-    eye = Color(0xFFFF3D57)
-)
-val StingerPalette = MonsterPalette(
-    light = Color(0xFF3FD8C4),
-    mid = Color(0xFF0B6F73),
-    dark = Color(0xFF04242E),
-    eye = Color(0xFFFFD54F)
-)
 
 /** Draws [block] at reduced opacity as one flattened layer. */
 inline fun DrawScope.withLayerAlpha(alpha: Float, block: DrawScope.() -> Unit) {
@@ -59,7 +36,7 @@ inline fun DrawScope.withLayerAlpha(alpha: Float, block: DrawScope.() -> Unit) {
 }
 
 /** Runs [block] in a space centred on ([cx], [cy]) where one unit equals [unit] pixels. */
-private inline fun DrawScope.inUnits(
+internal inline fun DrawScope.inUnits(
     cx: Float,
     cy: Float,
     unit: Float,
@@ -73,7 +50,7 @@ private inline fun DrawScope.inUnits(
     }, block)
 }
 
-private inline fun DrawScope.mirrored(block: DrawScope.() -> Unit) {
+internal inline fun DrawScope.mirrored(block: DrawScope.() -> Unit) {
     block()
     scale(-1f, 1f, pivot = Offset.Zero) { block() }
 }
@@ -91,7 +68,7 @@ fun DrawScope.softGlow(center: Offset, radius: Float, color: Color, alpha: Float
     )
 }
 
-private fun polyline(vararg points: Float, closed: Boolean = false): Path = Path().apply {
+internal fun polyline(vararg points: Float, closed: Boolean = false): Path = Path().apply {
     moveTo(points[0], points[1])
     var i = 2
     while (i < points.size) {
@@ -102,304 +79,86 @@ private fun polyline(vararg points: Float, closed: Boolean = false): Path = Path
 }
 
 // ---------------------------------------------------------------------------------------------
-// Hero ship: nose up, flying into the swarm. Unit space: half wingspan = 1.
+// The Overrun: an escort, and the flagship that leads them. Both point down, toward Solenne.
 // ---------------------------------------------------------------------------------------------
 
-fun DrawScope.drawHeroShip(cx: Float, cy: Float, unit: Float, time: Float, thrust: Float, degrees: Float) {
-    inUnits(cx, cy, unit, degrees) {
-        val flicker = 0.85f + 0.15f * sin(time * 31f) * sin(time * 13f + 1f)
-        mirrored {
-            val flameLength = (0.62f * flicker) * thrust
-            softGlow(Offset(0.34f, 1.08f), 0.42f + 0.14f * thrust, Thrust, 0.42f)
-            drawPath(
-                polyline(
-                    0.25f, 0.98f, 0.43f, 0.98f, 0.36f, 1f + flameLength * 0.7f,
-                    0.34f, 1f + flameLength, 0.32f, 1f + flameLength * 0.7f, closed = true
-                ),
-                Brush.verticalGradient(
-                    listOf(Thrust.copy(alpha = 0.9f), Thrust.copy(alpha = 0f)),
-                    startY = 0.98f,
-                    endY = 1f + flameLength
-                )
-            )
-            drawPath(
-                polyline(0.29f, 0.98f, 0.39f, 0.98f, 0.34f, 1f + flameLength * 0.6f, closed = true),
-                Color.White.copy(alpha = 0.92f)
-            )
+fun DrawScope.drawOverrunShip(cx: Float, cy: Float, unit: Float, time: Float, phase: Float = 0f) {
+    inUnits(cx, cy, unit) {
+        val hull = polyline(
+            0f, 1.2f, 0.34f, 0.3f, 1.1f, 0.5f, 0.62f, -0.5f, 0.86f, -1.1f,
+            0.2f, -0.72f, 0f, -1f, -0.2f, -0.72f, -0.86f, -1.1f, -0.62f, -0.5f,
+            -1.1f, 0.5f, -0.34f, 0.3f, closed = true
+        )
+        drawPath(hull, Brush.verticalGradient(listOf(Color(0xFF2B1636), Color(0xFF07040C)), startY = -1.1f, endY = 1.2f))
+        drawPath(hull, Color(0xFFFF3B3B).copy(alpha = 0.4f), style = Stroke(0.05f))
+        val pulse = 0.65f + 0.35f * sin(time * 3f + phase)
+        softGlow(Offset(0f, 0.1f), 0.8f, Color(0xFFFF2B3A), 0.7f * pulse)
+        drawPath(polyline(-0.2f, -0.02f, 0.2f, -0.02f, 0f, 0.3f, closed = true), Color(0xFFFF5A5A))
+    }
+}
 
+/** The flagship. Unit space: spans about 2.4 each way, with its prongs reaching down to 1.3. */
+fun DrawScope.drawDreadnought(cx: Float, cy: Float, unit: Float, time: Float) {
+    inUnits(cx, cy, unit) {
+        val heat = 0.75f + 0.25f * sin(time * 1.6f)
+        softGlow(Offset(0f, 0.5f), 2.6f, Color(0xFFFF2B3A), 0.2f * heat)
+
+        val edge = Color(0xFF8A6E86)
+        val armorTop = Color(0xFF3A2C3C)
+        val armorLow = Color(0xFF0C0810)
+
+        mirrored {
             val wing = polyline(
-                0.14f, -0.18f, 0.42f, 0.14f, 1.02f, 0.66f, 1.02f, 0.86f,
-                0.62f, 0.74f, 0.44f, 0.9f, 0.14f, 0.8f, closed = true
+                0.3f, -1f, 2.4f, -0.72f, 2.12f, -0.2f, 1.9f, -0.26f, 1.74f, 0.08f,
+                1.16f, -0.04f, 0.98f, 0.36f, 0.3f, 0.3f, closed = true
             )
-            drawPath(
-                wing,
-                Brush.linearGradient(
-                    listOf(Color(0xFF7D9CC2), Steel, Color(0xFF1B2D4E)),
-                    start = Offset(0.1f, -0.1f),
-                    end = Offset(1f, 0.9f)
-                )
-            )
-            drawPath(
-                polyline(0.70f, 0.40f, 0.84f, 0.52f, 0.84f, 0.79f, 0.70f, 0.75f, closed = true),
-                Amber
-            )
-            drawLine(
-                Color(0xFFCFE8FF),
-                Offset(0.42f, 0.14f),
-                Offset(1.02f, 0.66f),
-                strokeWidth = 0.022f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                SteelDark.copy(alpha = 0.7f),
-                Offset(0.46f, 0.32f),
-                Offset(0.46f, 0.86f),
-                strokeWidth = 0.014f
-            )
+            drawPath(wing, Brush.verticalGradient(listOf(armorTop, armorLow), startY = -1f, endY = 0.4f))
+            drawPath(wing, edge.copy(alpha = 0.34f), style = Stroke(0.018f))
 
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    listOf(HullMid, HullShade),
-                    startX = 0.96f,
-                    endX = 1.04f
-                ),
-                topLeft = Offset(0.96f, 0.42f),
-                size = Size(0.08f, 0.46f),
-                cornerRadius = CornerRadius(0.03f)
-            )
-            drawRect(Amber, Offset(0.96f, 0.46f), Size(0.08f, 0.05f))
+            val plate = polyline(0.5f, -0.82f, 1.86f, -0.62f, 1.6f, -0.3f, 0.5f, -0.28f, closed = true)
+            drawPath(plate, Brush.verticalGradient(listOf(Color(0xFF4C3A4E), Color(0xFF1C1420)), startY = -0.82f, endY = -0.28f))
+            drawLine(edge.copy(alpha = 0.6f), Offset(0.5f, -0.82f), Offset(1.86f, -0.62f), strokeWidth = 0.022f)
 
-            drawRoundRect(
-                brush = Brush.horizontalGradient(
-                    listOf(HullShade, Steel, SteelDark),
-                    startX = 0.24f,
-                    endX = 0.44f
-                ),
-                topLeft = Offset(0.24f, 0.36f),
-                size = Size(0.20f, 0.62f),
-                cornerRadius = CornerRadius(0.08f)
-            )
-            drawRoundRect(
-                color = Color(0xFF0B1324),
-                topLeft = Offset(0.27f, 0.93f),
-                size = Size(0.14f, 0.07f),
-                cornerRadius = CornerRadius(0.02f)
-            )
-        }
+            val prong = polyline(1.34f, -0.1f, 1.68f, -0.06f, 1.6f, 0.86f, 1.48f, 1.28f, 1.38f, 0.86f, closed = true)
+            drawPath(prong, Brush.horizontalGradient(listOf(Color(0xFF4A3A4C), Color(0xFF120C16)), startX = 1.34f, endX = 1.68f))
+            softGlow(Offset(1.48f, 1.1f), 0.3f, Color(0xFFFF3B2A), 0.7f * heat)
+            drawPath(polyline(1.42f, 0.9f, 1.55f, 0.9f, 1.48f, 1.28f, closed = true), Color(0xFFFF6A4A))
 
-        val fuselage = Path().apply {
-            moveTo(0f, -1.3f)
-            cubicTo(0.10f, -1.05f, 0.20f, -0.55f, 0.22f, -0.10f)
-            lineTo(0.20f, 0.72f)
-            quadraticTo(0.16f, 0.98f, 0f, 1.0f)
-            quadraticTo(-0.16f, 0.98f, -0.20f, 0.72f)
-            lineTo(-0.22f, -0.10f)
-            cubicTo(-0.20f, -0.55f, -0.10f, -1.05f, 0f, -1.3f)
-            close()
-        }
-        drawPath(
-            fuselage,
-            Brush.horizontalGradient(listOf(Hull, HullMid, HullShade), startX = -0.22f, endX = 0.22f)
-        )
-        drawLine(
-            HullShade.copy(alpha = 0.6f),
-            Offset(0f, -0.04f),
-            Offset(0f, 0.92f),
-            strokeWidth = 0.014f
-        )
-        for (y in listOf(0.16f, 0.30f)) {
-            drawPath(
-                polyline(-0.16f, y + 0.10f, 0f, y, 0.16f, y + 0.10f),
-                Amber,
-                style = Stroke(width = 0.05f, join = StrokeJoin.Miter)
-            )
-        }
-
-        val canopy = Path().apply {
-            moveTo(0f, -0.80f)
-            cubicTo(0.13f, -0.62f, 0.14f, -0.32f, 0.10f, -0.16f)
-            quadraticTo(0f, -0.08f, -0.10f, -0.16f)
-            cubicTo(-0.14f, -0.32f, -0.13f, -0.62f, 0f, -0.80f)
-            close()
-        }
-        drawPath(
-            canopy,
-            Brush.linearGradient(
-                listOf(Color(0xFFD6F4FF), Color(0xFF2A8BB8), Color(0xFF0C3A5E)),
-                start = Offset(-0.12f, -0.75f),
-                end = Offset(0.12f, -0.12f)
-            )
-        )
-        drawPath(canopy, SteelDark, style = Stroke(width = 0.022f))
-        drawLine(
-            Color.White.copy(alpha = 0.7f),
-            Offset(-0.05f, -0.60f),
-            Offset(-0.065f, -0.34f),
-            strokeWidth = 0.028f,
-            cap = StrokeCap.Round
-        )
-
-        val blink = 0.35f + 0.65f * ((sin(time * 3f) + 1f) / 2f)
-        softGlow(Offset(-1.02f, 0.78f), 0.13f, Color(0xFFFF4D6D), 0.8f * blink)
-        drawCircle(Color(0xFFFF4D6D).copy(alpha = blink), 0.028f, Offset(-1.02f, 0.78f))
-        softGlow(Offset(1.02f, 0.78f), 0.13f, Color(0xFF6FFFE0), 0.8f * (1.2f - blink).coerceIn(0f, 1f))
-        drawCircle(Color(0xFF6FFFE0), 0.028f, Offset(1.02f, 0.78f))
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Monsters: both face down, toward the ship. Unit space: body radius ~ 1.
-// ---------------------------------------------------------------------------------------------
-
-fun DrawScope.drawBroodMonster(
-    cx: Float,
-    cy: Float,
-    unit: Float,
-    time: Float,
-    palette: MonsterPalette,
-    degrees: Float = 0f
-) {
-    inUnits(cx, cy, unit, degrees) {
-        softGlow(Offset(0f, -0.1f), 1.7f, palette.light, 0.16f)
-        val flap = sin(time * 9f) * 7f
-        val legShift = sin(time * 2.2f) * 0.05f
-        val legStroke = Stroke(width = 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        mirrored {
-            rotate(flap, pivot = Offset(0.25f, -0.2f)) {
-                val wing = Path().apply {
-                    moveTo(0.25f, -0.28f)
-                    quadraticTo(1.2f, -1.1f, 1.42f, -0.42f)
-                    quadraticTo(0.95f, -0.24f, 0.25f, 0.08f)
-                    close()
-                }
-                drawPath(wing, palette.light.copy(alpha = 0.24f))
-                drawPath(wing, palette.light.copy(alpha = 0.5f), style = Stroke(width = 0.022f))
+            for (i in 0..4) {
+                val x = 0.68f + i * 0.2f
+                val blink = 0.5f + 0.5f * sin(time * 1.3f + i * 1.1f)
                 drawLine(
-                    palette.light.copy(alpha = 0.4f),
-                    Offset(0.28f, -0.18f),
-                    Offset(1.2f, -0.56f),
-                    strokeWidth = 0.016f
+                    Color(0xFFFF6A3A).copy(alpha = 0.35f + 0.6f * blink * blink),
+                    Offset(x, -0.45f + i * 0.012f),
+                    Offset(x + 0.11f, -0.45f + i * 0.012f),
+                    strokeWidth = 0.04f
                 )
             }
-            drawPath(
-                polyline(0.38f, 0.02f, 0.96f, 0.12f + legShift, 1.1f, 0.6f + legShift),
-                palette.mid,
-                style = legStroke
-            )
-            drawPath(
-                polyline(0.34f, 0.34f, 0.84f, 0.58f - legShift, 0.80f, 1.02f - legShift),
-                palette.mid,
-                style = legStroke
-            )
-            val mandible = Path().apply {
-                moveTo(0.16f, 0.64f)
-                quadraticTo(0.46f, 0.96f, 0.10f, 1.22f)
-                quadraticTo(0.24f, 0.96f, 0.04f, 0.72f)
-                close()
-            }
-            drawPath(mandible, Color(0xFFE6D5F0))
         }
 
-        val abdomen = Path().apply {
-            moveTo(0f, -1.12f)
-            quadraticTo(0.62f, -0.92f, 0.58f, -0.22f)
-            quadraticTo(0.54f, 0.18f, 0f, 0.26f)
-            quadraticTo(-0.54f, 0.18f, -0.58f, -0.22f)
-            quadraticTo(-0.62f, -0.92f, 0f, -1.12f)
-            close()
-        }
+        val spine = polyline(
+            -0.56f, -1.06f, 0.56f, -1.06f, 0.5f, 0.3f, 0.34f, 0.9f, 0f, 1.32f,
+            -0.34f, 0.9f, -0.5f, 0.3f, closed = true
+        )
+        drawPath(spine, Brush.horizontalGradient(listOf(Color(0xFF5A465A), Color(0xFF241A28), Color(0xFF0C0810)), startX = -0.56f, endX = 0.56f))
+        drawPath(spine, edge.copy(alpha = 0.5f), style = Stroke(0.02f))
+        drawPath(polyline(-0.3f, -0.92f, 0.3f, -0.92f, 0.18f, -0.5f, -0.18f, -0.5f, closed = true), Color(0xFF17101A))
+
+        // Furnace: a burning slit behind heavy bars.
+        softGlow(Offset(0f, 0.2f), 1f, Color(0xFFFF3B1F), 0.85f * heat)
+        val slit = polyline(-0.17f, -0.32f, 0.17f, -0.32f, 0.2f, 0.5f, 0f, 0.86f, -0.2f, 0.5f, closed = true)
         drawPath(
-            abdomen,
+            slit,
             Brush.verticalGradient(
-                listOf(palette.light, palette.mid, palette.dark),
-                startY = -1.12f,
-                endY = 0.3f
+                listOf(Color(0xFFB81E10), Color(0xFFFF7A2A), Color(0xFFFFE9B0), Color(0xFFFF7A2A)),
+                startY = -0.32f,
+                endY = 0.86f
             )
         )
-        for (i in 0..2) {
-            val y = -0.74f + i * 0.28f
-            drawPath(
-                Path().apply {
-                    moveTo(-0.48f, y)
-                    quadraticTo(0f, y + 0.16f, 0.48f, y)
-                },
-                palette.dark.copy(alpha = 0.7f),
-                style = Stroke(width = 0.035f, cap = StrokeCap.Round)
-            )
+        for (i in 0..3) {
+            val y = -0.18f + i * 0.24f
+            drawLine(Color(0xFF17101A), Offset(-0.26f, y), Offset(0.26f, y), strokeWidth = 0.07f)
         }
-        val pulse = 0.5f + 0.5f * sin(time * 2.4f)
-        softGlow(Offset(0f, -0.44f), 0.34f, palette.eye, 0.26f + 0.3f * pulse)
-
-        drawOval(
-            brush = Brush.verticalGradient(
-                listOf(palette.mid, palette.dark),
-                startY = 0.06f,
-                endY = 0.82f
-            ),
-            topLeft = Offset(-0.44f, 0.06f),
-            size = Size(0.88f, 0.76f)
-        )
-        drawArc(
-            color = palette.light.copy(alpha = 0.7f),
-            startAngle = 205f,
-            sweepAngle = 130f,
-            useCenter = false,
-            topLeft = Offset(-0.40f, 0.10f),
-            size = Size(0.80f, 0.68f),
-            style = Stroke(width = 0.028f, cap = StrokeCap.Round)
-        )
-
-        mirrored {
-            softGlow(Offset(0.19f, 0.40f), 0.22f, palette.eye, 0.6f)
-            drawOval(palette.eye, Offset(0.09f, 0.33f), Size(0.20f, 0.13f))
-            drawCircle(Color.White.copy(alpha = 0.85f), 0.024f, Offset(0.15f, 0.365f))
-            drawCircle(palette.eye, 0.04f, Offset(0.08f, 0.57f))
-        }
-    }
-}
-
-fun DrawScope.drawStingerMonster(
-    cx: Float,
-    cy: Float,
-    unit: Float,
-    time: Float,
-    palette: MonsterPalette,
-    degrees: Float = 0f
-) {
-    inUnits(cx, cy, unit, degrees) {
-        softGlow(Offset(0f, -0.1f), 1.5f, palette.light, 0.14f)
-        val tail = sin(time * 3.2f) * 0.08f
-        val body = Path().apply {
-            moveTo(0f, 1.15f)
-            lineTo(0.40f, 0.20f)
-            lineTo(1.02f, -0.34f + tail)
-            lineTo(0.42f, -0.20f)
-            lineTo(0.18f, -1.0f)
-            lineTo(0f, -0.58f)
-            lineTo(-0.18f, -1.0f)
-            lineTo(-0.42f, -0.20f)
-            lineTo(-1.02f, -0.34f + tail)
-            lineTo(-0.40f, 0.20f)
-            close()
-        }
-        drawPath(
-            body,
-            Brush.verticalGradient(
-                listOf(palette.dark, palette.mid, palette.light),
-                startY = -1f,
-                endY = 1.15f
-            )
-        )
-        drawPath(body, palette.light.copy(alpha = 0.55f), style = Stroke(width = 0.03f, join = StrokeJoin.Round))
-        drawPath(
-            polyline(0f, -0.34f, 0.17f, 0.04f, 0f, 0.62f, -0.17f, 0.04f, closed = true),
-            palette.dark
-        )
-        val pulse = 0.5f + 0.5f * sin(time * 4f)
-        softGlow(Offset(0f, 0.12f), 0.42f, palette.eye, 0.4f + 0.3f * pulse)
-        drawCircle(palette.eye, 0.09f, Offset(0f, 0.12f))
-        drawCircle(Color.White.copy(alpha = 0.85f), 0.03f, Offset(-0.03f, 0.09f))
     }
 }
 

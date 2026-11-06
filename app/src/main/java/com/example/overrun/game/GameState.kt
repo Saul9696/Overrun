@@ -190,20 +190,20 @@ data class GameState(
 )
 
 val storyBubbles = listOf(
-    "Kade wasn't supposed to still be out here.",
-    "The transport ship had been three days from Earth when the swarm hit — not meteors, not debris, but them. Skittering, chittering things that poured out of the black like static made flesh.",
-    "The crew scattered to escape pods. Kade's fired late. Too late.",
-    "He woke up on a nameless rock with a cracked visor, a dying oxygen reserve, and a beacon that pulsed one word on repeat: HOME.",
-    "The swarm followed him down. They keep coming — wave after wave, closer every time, hungrier every time. But every one he drops buys him another minute. Another meter closer to the wreckage of his ship, still half-buried in the dust, still maybe — maybe — capable of one last burn.",
-    "He doesn't know how many are left out there. He doesn't know if the ship will fly. He only knows one thing for certain: Overrun, and it's over. Survive, and he goes home."
+    "On Solenne, the lanterns were lit every evening. Kade and his little sister Mira never missed a single one.",
+    "Then the Overrun came. Black ships, more than the stars. They don't conquer worlds. They swallow them.",
+    "Everyone who could still run boarded the last arks. But arks are slow, and someone had to hold the sky.",
+    "\u201CBring this back to me. Promise.\u201D Kade promised, knowing it was a promise he might not keep.",
+    "Mira stayed at the window. She watched one small light hold back the dark, until she could no longer tell it from the stars.",
+    "Okay, Spark. Just you and me now. Nothing gets past us."
 )
 
 val kadeGameOverMessages = listOf(
-    "Overrun. Guess the ship waits a little longer.",
-    "Should've taken the escape pod. Ah well.",
-    "One more try. The beacon's still blinking.",
-    "Dust in the visor. Just get up, Kade.",
+    "Not yet. The arks are still climbing.",
+    "I promised her. Get up, Spark.",
+    "One more try. She's still watching.",
+    "Scarf's still on. So am I.",
     "Not like this. Not yet. Come on.",
-    "The swarm wins this round. Fine.",
-    "Still breathing. That's something."
+    "Mira would tell me to try again.",
+    "Still flying. That's something."
 )

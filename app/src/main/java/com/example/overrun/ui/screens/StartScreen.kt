@@ -63,15 +63,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.example.overrun.ui.components.BroodPalette
 import com.example.overrun.ui.components.LocalReduceMotion
-import com.example.overrun.ui.components.StingerPalette
-import com.example.overrun.ui.components.drawBroodMonster
-import com.example.overrun.ui.components.drawHeroShip
+import com.example.overrun.ui.components.drawDreadnought
 import com.example.overrun.ui.components.drawMenuMoon
 import com.example.overrun.ui.components.drawMenuPlanet
 import com.example.overrun.ui.components.drawOverrunLogo
-import com.example.overrun.ui.components.drawStingerMonster
+import com.example.overrun.ui.components.drawOverrunShip
+import com.example.overrun.ui.components.drawSparkShip
 import com.example.overrun.ui.components.logoHeightFor
 import com.example.overrun.ui.components.softGlow
 import com.example.overrun.ui.components.withLayerAlpha
@@ -104,6 +102,14 @@ private class MenuStar(
 )
 
 private class Mote(val x: Float, val y: Float, val length: Float, val speed: Float)
+
+private class Escort(val x: Float, val y: Float, val size: Float, val depth: Float)
+
+private val MenuEscorts = listOf(
+    Escort(x = 0.13f, y = 0.52f, size = 0.05f, depth = 0.04f),
+    Escort(x = 0.87f, y = 0.5f, size = 0.058f, depth = 0.046f),
+    Escort(x = 0.77f, y = 0.59f, size = 0.036f, depth = 0.03f)
+)
 
 private val menuStars: List<MenuStar> = Random(7).let { random ->
     val tints = listOf(Color.White, Color.White, Color(0xFFBBDEFB), Color(0xFFFFF3D6), Color(0xFFB2EBF2))
@@ -334,7 +340,7 @@ private fun PlayButton(enabled: Boolean, onClick: () -> Unit) {
  * The sensor only runs while the screen is resumed.
  */
 @Composable
-private fun rememberTiltTarget(enabled: Boolean): FloatArray {
+internal fun rememberTiltTarget(enabled: Boolean): FloatArray {
     val target = remember { FloatArray(2) }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -446,19 +452,18 @@ private fun DrawScope.drawMenuScene(
 
     withLayerAlpha(world) {
         drawMenuMoon(
-            Offset(w * 0.15f + shiftX(0.012f), h * 0.335f + shiftY(0.012f)),
+            Offset(w * 0.13f + shiftX(0.012f), h * 0.635f + shiftY(0.012f)),
             w * 0.042f
         )
     }
 
-    withLayerAlpha(swarmAlpha * 0.72f) {
-        drawStingerMonster(
-            cx = w * 0.60f + shiftX(0.022f) + scatter * w * 0.3f,
-            cy = h * 0.335f + sin(time * 0.8f) * h * 0.006f + shiftY(0.022f) + swarmDrop,
-            unit = w * 0.042f,
-            time = time,
-            palette = StingerPalette,
-            degrees = -8f
+    // The flagship hangs in the sky ahead of Kade and pulls away as he launches.
+    withLayerAlpha(swarmAlpha) {
+        drawDreadnought(
+            cx = w * 0.5f + shiftX(0.024f),
+            cy = h * 0.36f + sin(time * 0.5f) * h * 0.004f + shiftY(0.024f) + swarmDrop - scatter * h * 0.14f,
+            unit = w * 0.172f,
+            time = time
         )
     }
 
@@ -473,32 +478,26 @@ private fun DrawScope.drawMenuScene(
     }
 
     withLayerAlpha(swarmAlpha) {
-        drawStingerMonster(
-            cx = w * 0.17f + shiftX(0.036f) - scatter * w * 0.45f,
-            cy = h * 0.44f + sin(time * 1.1f + 2f) * h * 0.009f + shiftY(0.036f) + swarmDrop,
-            unit = w * 0.072f,
-            time = time + 1.3f,
-            palette = StingerPalette,
-            degrees = 14f + sin(time * 0.7f) * 3f
-        )
-        drawBroodMonster(
-            cx = w * 0.815f + shiftX(0.046f) + scatter * w * 0.45f,
-            cy = h * 0.40f + sin(time * 0.9f + 1f) * h * 0.011f + shiftY(0.046f) + swarmDrop,
-            unit = w * 0.112f,
-            time = time,
-            palette = BroodPalette,
-            degrees = 11f + sin(time * 0.6f) * 3f
-        )
+        for ((index, escort) in MenuEscorts.withIndex()) {
+            val side = if (escort.x < 0.5f) -1f else 1f
+            drawOverrunShip(
+                cx = w * escort.x + shiftX(escort.depth) + side * scatter * w * 0.5f,
+                cy = h * escort.y + sin(time * 0.9f + index * 2f) * h * 0.007f + shiftY(escort.depth) + swarmDrop,
+                unit = w * escort.size,
+                time = time,
+                phase = index.toFloat()
+            )
+        }
     }
 
     val shipArrive = easeOut(segment(intro, 0.54f, 0.96f))
-    val shipUnit = min(w * 0.2f, h * 0.104f)
+    val shipUnit = min(w * 0.19f, h * 0.097f)
     val hover = sin(time * 1.5f) * h * 0.005f
     val dip = sin(segment(flight, 0f, 0.3f) * 3.1416f) * h * 0.022f
     val climb = segment(flight, 0.16f, 1f).let { it * it * it } * h * 1.15f
-    val shipY = h * 0.575f + hover + (1f - shipArrive) * h * 0.55f + dip - climb + shiftY(0.06f)
+    val shipY = h * 0.605f + hover + (1f - shipArrive) * h * 0.55f + dip - climb + shiftY(0.06f)
     if (shipArrive > 0f) {
-        drawHeroShip(
+        drawSparkShip(
             cx = w * 0.5f + shiftX(0.06f),
             cy = shipY,
             unit = shipUnit,

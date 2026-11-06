@@ -2,10 +2,6 @@ package com.example.overrun.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -34,35 +30,50 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.game.storyBubbles
 import com.example.overrun.ui.components.LocalReduceMotion
-import com.example.overrun.ui.components.SpaceBackground
+import kotlin.math.min
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val StoryAccent = Color(0xFF6FD3FF)
 private val StoryAccentDeep = Color(0xFF2D7FF9)
 private val StoryInk = Color(0xFFEAF3FF)
 
-private val SceneTitles = listOf("DRIFT", "CONTACT", "SCATTER", "CRASH", "DESCENT", "LAST STAND")
+private val SceneTitles = listOf("HOME", "THE SHADOW", "THE ARKS", "THE PROMISE", "LOOKING BACK", "ALONE")
 private val SceneLocations = listOf(
-    "DEEP SPACE",
-    "TRANSPORT ORBIT",
-    "ESCAPE VECTOR",
-    "UNKNOWN ROCK",
-    "SURFACE",
-    "THE WRECK"
+    "HEARTH HILL, SOLENNE",
+    "THE LAST EVENING",
+    "THE LAST ARKS",
+    "BOARDING RAMP",
+    "ARK ONE, OUTBOUND",
+    "THE SKY ABOVE SOLENNE"
 )
+private val SceneSpeakers = listOf("SOLENNE", "SOLENNE", "SOLENNE", "MIRA", "MIRA", "KADE")
+
+private const val MS_PER_LETTER = 26
 
 @Composable
 fun StoryScreen(
@@ -71,27 +82,56 @@ fun StoryScreen(
     onNext: () -> Unit,
     onSkip: () -> Unit
 ) {
-    val motion = rememberInfiniteTransition(label = "storyMotion")
-    val phase by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 14000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "storyPhase"
-    )
     val reduceMotion = LocalReduceMotion.current
-    val time = if (reduceMotion) 0.32f else phase
+    val text = storyBubbles[bubbleIndex]
+
+    var sceneTime by remember(bubbleIndex) { mutableFloatStateOf(0f) }
+    var tiltX by remember { mutableFloatStateOf(0f) }
+    var tiltY by remember { mutableFloatStateOf(0f) }
+    val tiltTarget = rememberTiltTarget(enabled = !reduceMotion)
+    LaunchedEffect(bubbleIndex, reduceMotion) {
+        if (reduceMotion) {
+            sceneTime = STILL_SCENE_TIME
+            tiltX = 0f
+            tiltY = 0f
+            return@LaunchedEffect
+        }
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                if (lastNanos != 0L) {
+                    val delta = min((nanos - lastNanos) / 1_000_000_000f, 0.05f)
+                    sceneTime += delta
+                    val follow = min(delta * 4f, 1f)
+                    tiltX += (tiltTarget[0] - tiltX) * follow
+                    tiltY += (tiltTarget[1] - tiltY) * follow
+                }
+                lastNanos = nanos
+            }
+        }
+    }
 
     val sceneAlpha = remember(bubbleIndex) { Animatable(0f) }
     LaunchedEffect(bubbleIndex) {
-        sceneAlpha.animateTo(1f, animationSpec = tween(durationMillis = 520))
+        sceneAlpha.animateTo(1f, animationSpec = tween(durationMillis = 700))
     }
     val dialogueAlpha = remember(bubbleIndex) { Animatable(0f) }
     LaunchedEffect(bubbleIndex) {
         dialogueAlpha.animateTo(1f, animationSpec = tween(durationMillis = 460))
     }
+    val letters = remember(bubbleIndex) { Animatable(0f) }
+    LaunchedEffect(bubbleIndex, reduceMotion) {
+        if (reduceMotion) {
+            letters.snapTo(text.length.toFloat())
+        } else {
+            delay(350)
+            letters.animateTo(
+                text.length.toFloat(),
+                tween(text.length * MS_PER_LETTER, easing = LinearEasing)
+            )
+        }
+    }
+    val scope = rememberCoroutineScope()
 
     Box(
         modifier = Modifier
@@ -102,20 +142,19 @@ fun StoryScreen(
                 indication = null,
                 onClickLabel = if (bubbleIndex < bubbleCount - 1) "Continue story" else "Start mission"
             ) {
-                onNext()
+                if (letters.value < text.length) {
+                    scope.launch { letters.snapTo(text.length.toFloat()) }
+                } else {
+                    onNext()
+                }
             }
     ) {
-        SpaceBackground(
-            modifier = Modifier.fillMaxSize(),
-            gradientColors = listOf(Color(0xFF0B1024), Color(0xFF07080F), Color(0xFF000000))
-        )
-
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(sceneAlpha.value)
+                .graphicsLayer { alpha = sceneAlpha.value }
         ) {
-            drawStoryScene(bubbleIndex, time)
+            drawStoryScene(bubbleIndex, sceneTime, tiltX, tiltY)
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -135,13 +174,14 @@ fun StoryScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(dialogueAlpha.value),
+                    .graphicsLayer { alpha = dialogueAlpha.value },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 DialoguePanel(
                     bubbleIndex = bubbleIndex,
                     bubbleCount = bubbleCount,
-                    text = storyBubbles[bubbleIndex]
+                    text = text,
+                    visibleLetters = { letters.value.toInt() }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -233,11 +273,13 @@ private fun StoryHeader(bubbleIndex: Int, bubbleCount: Int) {
 private fun DialoguePanel(
     bubbleIndex: Int,
     bubbleCount: Int,
-    text: String
+    text: String,
+    visibleLetters: () -> Int
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val speaker = if (bubbleIndex == 0 || bubbleIndex == 4) "KADE" else "NARRATION"
+    val speaker = SceneSpeakers.getOrElse(bubbleIndex) { "SOLENNE" }
     val longRead = text.length > 220
+    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
 
     Box(
         modifier = Modifier
@@ -315,13 +357,40 @@ private fun DialoguePanel(
                 color = StoryInk,
                 fontSize = if (longRead) 14.sp else 15.sp,
                 lineHeight = if (longRead) 21.sp else 23.sp,
-                textAlign = TextAlign.Start
+                textAlign = TextAlign.Start,
+                onTextLayout = { textLayout = it },
+                modifier = Modifier.revealText({ textLayout }, visibleLetters)
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
             ProgressDots(count = bubbleCount, current = bubbleIndex)
         }
+    }
+}
+
+/**
+ * Typewriter effect done by clipping, so each new letter only costs a redraw of finished text
+ * rather than a new text layout.
+ */
+private fun Modifier.revealText(
+    layout: () -> TextLayoutResult?,
+    visibleLetters: () -> Int
+): Modifier = drawWithContent {
+    val result = layout()
+    val shown = visibleLetters()
+    if (result == null || shown >= result.layoutInput.text.length) {
+        drawContent()
+    } else if (shown > 0) {
+        val line = result.getLineForOffset(shown)
+        val top = result.getLineTop(line)
+        val revealed = Path().apply {
+            addRect(Rect(0f, 0f, size.width, top))
+            addRect(
+                Rect(0f, top, result.getHorizontalPosition(shown, true), result.getLineBottom(line))
+            )
+        }
+        clipPath(revealed) { this@drawWithContent.drawContent() }
     }
 }
 

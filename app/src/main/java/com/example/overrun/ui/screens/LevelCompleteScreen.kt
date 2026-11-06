@@ -97,7 +97,7 @@ fun LevelCompleteScreen(
             if (gameWon) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Kade made it home. The swarm is behind him.",
+                    text = "The sky is clear. Far away, a lantern is still lit.",
                     fontSize = 16.sp,
                     color = Color.White.copy(alpha = 0.85f)
                 )
