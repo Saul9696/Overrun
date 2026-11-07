@@ -10,6 +10,19 @@ class TalentTest {
         (0 until count).fold(this) { build, _ -> build.withRank(id) }
 
     @Test
+    fun sideShots_dealHalfAMainShot() {
+        assertEquals(2, shotDamage(1, crit = false, sideShot = false))
+        assertEquals(1, shotDamage(1, crit = false, sideShot = true))
+        assertEquals(4, shotDamage(1, crit = true, sideShot = false))
+        assertEquals(4, shotDamage(2, crit = false, sideShot = false))
+    }
+
+    @Test
+    fun oneMainShot_doesNotKillAStandardEnemy() {
+        assertTrue(shotDamage(1, crit = false, sideShot = false) < EnemyType.DRIFTER.maxHealth)
+    }
+
+    @Test
     fun emptyBuild_hasBaseStats() {
         val build = TalentBuild()
         assertEquals(1, build.bulletDamage)

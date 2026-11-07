@@ -1188,7 +1188,7 @@ private fun DrawScope.drawCombatOverlays(state: GameState) {
     }
     if (state.bossDeathTimer in 0.01f..0.45f && !state.reduceMotion) {
         val flash = ((state.bossDeathTimer - 0.05f) / 0.4f).coerceIn(0f, 1f)
-        drawRect(Color(0xFFFFF1D8).copy(alpha = flash * 0.6f))
+        drawRect(Color(0xFFFFE2B8).copy(alpha = flash * 0.36f))
     }
 }
 
@@ -1210,8 +1210,8 @@ private fun DrawScope.drawBlast(blast: Blast) {
     }
     drawCircle(
         brush = Brush.radialGradient(
-            0f to Color.White.copy(alpha = fade),
-            0.32f to Color(0xFFFFD98A).copy(alpha = 0.95f * fade),
+            0f to Color.White.copy(alpha = fade * blast.core),
+            0.32f to Color(0xFFFFD98A).copy(alpha = (0.45f + 0.5f * blast.core) * fade),
             0.68f to color.copy(alpha = 0.7f * fade),
             1f to color.copy(alpha = 0f),
             center = center,
@@ -1285,7 +1285,7 @@ private fun DrawScope.drawBossWreck(xFraction: Float, yFraction: Float, timer: F
     )
     val fade = (timer / 0.5f).coerceIn(0f, 1f)
     withLayerAlpha(fade) {
-        drawBoss(hull, time, level, hitFlash = 0.04f * (1f + sin(time * 40f)), showHealth = false)
+        drawBoss(hull, time, level, showHealth = false)
     }
 }
 

@@ -17,6 +17,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
+/** How fast side-cannon shots fan outward, as a fraction of the screen per second. */
+private const val SIDE_SHOT_DRIFT = 0.07f
+
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     var state by mutableStateOf(GameState())
@@ -86,8 +89,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         return sparks + shards
     }
 
-    private fun explosion(x: Float, y: Float, color: Long, radius: Float): List<Blast> = listOf(
-        Blast(x, y, radius, 0.32f, color),
+    private fun explosion(x: Float, y: Float, color: Long, radius: Float, core: Float = 1f): List<Blast> = listOf(
+        Blast(x, y, radius, 0.32f, color, core = core),
         Blast(x, y, radius * 1.5f, 0.38f, color, BlastKind.RING)
     )
 
@@ -119,11 +122,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             soundManager.explosion()
             vibrate(180)
             return s.copy(
-                blasts = s.blasts + Blast(x, y, 0.46f, 0.6f, 0xFFFFC56B) +
-                    Blast(x, y, 1.1f, 0.75f, 0xFFFFE9B0, BlastKind.RING) +
-                    Blast(x, y, 0.7f, 0.6f, 0xFFFF7A3C, BlastKind.RING),
+                blasts = s.blasts + Blast(x, y, 0.36f, 0.7f, 0xFFFFC56B, core = 0.45f) +
+                    Blast(x, y, 0.9f, 0.85f, 0xFFFFE9B0, BlastKind.RING) +
+                    Blast(x, y, 0.56f, 0.7f, 0xFFFF7A3C, BlastKind.RING),
                 particles = s.particles + wreckage(x, y, 0xFFFFA25A, 3.4f),
-                shakeAmount = maxOf(s.shakeAmount, 1.8f),
+                shakeAmount = maxOf(s.shakeAmount, 1.15f),
                 hitStopTimer = 0.1f
             )
         }
@@ -136,9 +139,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         vibrate(25)
         return s.copy(
             bossChainTimer = 0.11f + Random.nextFloat() * 0.13f,
-            blasts = s.blasts + explosion(bx, by, 0xFFFF8A3C, 0.08f + Random.nextFloat() * 0.08f),
+            blasts = s.blasts + explosion(bx, by, 0xFFFF8A3C, 0.08f + Random.nextFloat() * 0.08f, core = 0.4f),
             particles = s.particles + wreckage(bx, by, 0xFFFFA25A),
-            shakeAmount = maxOf(s.shakeAmount, 0.55f)
+            shakeAmount = maxOf(s.shakeAmount, 0.34f)
         )
     }
 
@@ -499,7 +502,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         var bossDeathX = s.bossDeathXFraction
         var bossDeathY = s.bossDeathYFraction
         if (boss != null) {
-            val newHealth = boss.health - s.bombDamage
+            val newHealth = boss.health - s.bombDamage * HEALTH_PER_HIT
             if (newHealth <= 0) {
                 newScore += ((50 + s.currentLevel * 20) * s.scoreMultiplier).toInt()
                 bossDeathTimer = BOSS_DEATH_SECONDS
@@ -563,7 +566,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun levelSpeedMult() = 0.55f + state.currentLevel * 0.1f
     private fun levelSpawnInterval() = maxOf(0.45f, 1.5f - (state.currentLevel - 1) * 0.15f)
     private fun levelBossSpawnTime() = bossSpawnTimeForLevel(state.currentLevel)
-    private fun levelBossHp() = 20 + state.currentLevel * 14
+    private fun levelBossHp() = (20 + state.currentLevel * 14) * HEALTH_PER_HIT
     private fun levelBossBurst() = when (state.currentLevel) { 1 -> 1; 2 -> 2; 3 -> 2; else -> 3 }
     private fun levelBossFireInterval() = when (state.currentLevel) { 1 -> 2.6f; 2 -> 2.1f; 3 -> 1.8f; 4 -> 1.5f; else -> 1.3f }
     private fun levelBossSpeed() = 0.08f + state.currentLevel * 0.02f
@@ -816,14 +819,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     Bullet(
                         xFraction = (s.playerXFraction - offset).coerceIn(0f, 1f),
                         yFraction = bulletStartY,
-                        piercing = s.hasPiercing
+                        piercing = s.hasPiercing,
+                        vx = -SIDE_SHOT_DRIFT,
+                        sideShot = true
                     )
                 )
                 bullets.add(
                     Bullet(
                         xFraction = (s.playerXFraction + offset).coerceIn(0f, 1f),
                         yFraction = bulletStartY,
-                        piercing = s.hasPiercing
+                        piercing = s.hasPiercing,
+                        vx = SIDE_SHOT_DRIFT,
+                        sideShot = true
                     )
                 )
             }
@@ -836,7 +843,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun moveBullets(s: GameState, deltaSec: Float): GameState {
         val bulletSpeed = 0.8f
         return s.copy(
-            bullets = s.bullets.map { it.copy(yFraction = it.yFraction - bulletSpeed * deltaSec) }
+            bullets = s.bullets.map {
+                it.copy(
+                    xFraction = it.xFraction + it.vx * deltaSec,
+                    yFraction = it.yFraction - bulletSpeed * deltaSec
+                )
+            }
                 .filter { it.yFraction >= -0.1f }
         )
     }
@@ -1256,11 +1268,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         for (bullet in s.bullets) {
             var bulletConsumed = false
+            var alreadyHit = bullet.hitEnemies
 
             val enemyIter = remainingEnemies.listIterator()
             while (enemyIter.hasNext()) {
                 val enemy = enemyIter.next()
-                if (aabbOverlap(
+                if (enemy.id !in alreadyHit && aabbOverlap(
                         bullet.xFraction, bullet.yFraction,
                         EntitySize.BULLET_WIDTH, EntitySize.BULLET_HEIGHT,
                         enemy.xFraction, enemy.yFraction,
@@ -1268,8 +1281,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 ) {
                     soundManager.hit()
+                    alreadyHit = alreadyHit + enemy.id
                     val crit = s.critChance > 0f && Random.nextFloat() < s.critChance
-                    val damage = s.bulletDamage * if (crit) 2 else 1
+                    val damage = shotDamage(s.bulletDamage, crit, bullet.sideShot)
                     if (crit) {
                         floatingTexts = floatingTexts + FloatingText(
                             "CRIT",
@@ -1366,7 +1380,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 ) {
                     val crit = s.critChance > 0f && Random.nextFloat() < s.critChance
-                    val damage = s.bulletDamage * if (crit) 2 else 1
+                    val damage = shotDamage(s.bulletDamage, crit, bullet.sideShot)
                     if (crit) {
                         floatingTexts = floatingTexts + FloatingText(
                             "CRIT",
@@ -1389,8 +1403,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         soundManager.explosion()
                         particles = particles + wreckage(boss.xFraction, boss.yFraction, 0xFFFF7043, 2f)
-                        blasts = blasts + explosion(boss.xFraction, boss.yFraction, 0xFFFFA25A, 0.2f)
-                        shake = maxOf(shake, 1.4f)
+                        blasts = blasts + explosion(boss.xFraction, boss.yFraction, 0xFFFFA25A, 0.2f, core = 0.45f)
+                        shake = maxOf(shake, 0.9f)
                         hitStop = maxOf(hitStop, 0.14f)
                         vibrate(120)
                         bossDeathTimer = BOSS_DEATH_SECONDS
@@ -1405,7 +1419,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (!bulletConsumed) {
-                remainingBullets.add(bullet)
+                remainingBullets.add(bullet.copy(hitEnemies = alreadyHit))
             }
         }
         remainingEnemies.addAll(splitSpawns)

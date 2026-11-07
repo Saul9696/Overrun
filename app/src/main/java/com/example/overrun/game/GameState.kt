@@ -19,17 +19,33 @@ object EntitySize {
 data class Bullet(
     val xFraction: Float,
     val yFraction: Float,
-    val piercing: Boolean
+    val piercing: Boolean,
+    /** Sideways drift; side cannons fan out so they widen coverage rather than stacking. */
+    val vx: Float = 0f,
+    val sideShot: Boolean = false,
+    /** Enemies this shot has already damaged, so a piercing shot hits each one only once. */
+    val hitEnemies: Set<Long> = emptySet()
 )
 
+/**
+ * Health is counted in half-shots: a main shot deals two points per point of [bulletDamage], and a
+ * side-cannon shot deals one.
+ */
+fun shotDamage(bulletDamage: Int, crit: Boolean, sideShot: Boolean): Int =
+    bulletDamage * (if (sideShot) 1 else 2) * (if (crit) 2 else 1)
+
+const val HEALTH_PER_HIT = 2
+
+private var nextEnemyId = 0L
+
 enum class EnemyType(val maxHealth: Int, val score: Int) {
-    DRIFTER(2, 10),
-    ZIGZAG(2, 15),
-    SHOOTER(2, 25),
-    TANK(4, 40),
-    DASHER(2, 30),
-    SPLITTER(2, 35),
-    MITE(1, 5)
+    DRIFTER(2 * HEALTH_PER_HIT, 10),
+    ZIGZAG(2 * HEALTH_PER_HIT, 15),
+    SHOOTER(2 * HEALTH_PER_HIT, 25),
+    TANK(4 * HEALTH_PER_HIT, 40),
+    DASHER(2 * HEALTH_PER_HIT, 30),
+    SPLITTER(2 * HEALTH_PER_HIT, 35),
+    MITE(1 * HEALTH_PER_HIT, 5)
 }
 
 data class Enemy(
@@ -41,7 +57,8 @@ data class Enemy(
     val health: Int = type.maxHealth,
     val ageSec: Float = 0f,
     val shootTimer: Float = 0f,
-    val hitFlash: Float = 0f
+    val hitFlash: Float = 0f,
+    val id: Long = nextEnemyId++
 )
 
 enum class PickupType {
@@ -90,7 +107,9 @@ data class Blast(
     val lifetimeSec: Float,
     val color: Long,
     val kind: BlastKind = BlastKind.FIREBALL,
-    val ageSec: Float = 0f
+    val ageSec: Float = 0f,
+    /** How white-hot the centre is. Lower for repeated blasts, which are harder on the eyes. */
+    val core: Float = 1f
 )
 
 /** The flagship's lance: half its width as a fraction of the screen, and how long each phase runs. */
