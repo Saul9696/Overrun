@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -152,7 +152,10 @@ private fun wrap(value: Float): Float = ((value % 1f) + 1f) % 1f
 @Composable
 fun StartScreen(
     onPlay: () -> Unit,
+    onEndless: () -> Unit,
     onSettings: () -> Unit,
+    endlessBest: Int = 0,
+    endlessBestStage: Int = 0,
     playIntro: Boolean = false,
     onIntroFinished: () -> Unit = {},
     onLaunchStart: () -> Unit = {}
@@ -163,7 +166,6 @@ fun StartScreen(
     val launch = remember { Animatable(0f) }
     var launching by remember { mutableStateOf(false) }
     val finishIntro by rememberUpdatedState(onIntroFinished)
-    val play by rememberUpdatedState(onPlay)
 
     var time by remember { mutableFloatStateOf(0f) }
     var tiltX by remember { mutableFloatStateOf(0f) }
@@ -197,7 +199,7 @@ fun StartScreen(
         finishIntro()
     }
 
-    val startLaunch = {
+    val startLaunch: (() -> Unit) -> Unit = { destination ->
         if (!launching) {
             launching = true
             onLaunchStart()
@@ -209,7 +211,7 @@ fun StartScreen(
                         easing = if (reduceMotion) LinearEasing else FastOutLinearInEasing
                     )
                 )
-                play()
+                destination()
             }
         }
     }
@@ -274,25 +276,34 @@ fun StartScreen(
             val ready = intro.value >= 0.9f && !launching
             GameButton(
                 text = "Play",
-                onClick = startLaunch,
+                onClick = { startLaunch(onPlay) },
                 style = GameButtonStyle.PRIMARY,
                 enabled = ready,
                 large = true,
                 modifier = Modifier.width(224.dp)
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            TextButton(onClick = onSettings, enabled = ready) {
-                Text(
-                    text = "SETTINGS",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 3.sp,
-                    color = IceBlue
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GameButton(
+                    text = "Endless",
+                    onClick = { startLaunch(onEndless) },
+                    enabled = ready,
+                    modifier = Modifier.width(146.dp)
+                )
+                GameButton(
+                    text = "Settings",
+                    onClick = onSettings,
+                    enabled = ready,
+                    modifier = Modifier.width(146.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Drag to move  ·  Guns auto-fire  ·  Tap bomb to clear",
+                text = if (endlessBest > 0) {
+                    "Endless best: $endlessBest  ·  Stage $endlessBestStage"
+                } else {
+                    "Drag to move  ·  Guns auto-fire  ·  Tap bomb to clear"
+                },
                 fontSize = 12.sp,
                 color = IceBlue.copy(alpha = 0.72f),
                 textAlign = TextAlign.Center

@@ -122,6 +122,13 @@ const val SUPPLY_RUN_SECONDS = 6.5f
 const val SUPPLY_LEAD_SECONDS = 9.5f
 const val SUPPLY_HOVER_Y = 0.85f
 
+/** Seconds of fighting before each boss in Endless, shorter than in the story levels. */
+const val ENDLESS_STAGE_SECONDS = 24f
+
+/** When the boss of the current stage arrives, in seconds of the whole run. */
+fun GameState.bossArrivalSec(): Float =
+    stageStartSec + if (endless) ENDLESS_STAGE_SECONDS else bossSpawnTimeForLevel(currentLevel)
+
 /** How long a destroyed boss takes to break apart before the level ends. */
 const val BOSS_DEATH_SECONDS = 2.4f
 
@@ -220,6 +227,13 @@ data class GameState(
     val hapticsEnabled: Boolean = true,
     val largeHudText: Boolean = false,
     val settingsReturnPhase: GamePhase = GamePhase.START,
+    val endless: Boolean = false,
+    val endlessStage: Int = 1,
+    val stageStartSec: Float = 0f,
+    val endlessBestScore: Int = 0,
+    val endlessBestStage: Int = 0,
+    val endlessNewBest: Boolean = false,
+    val endlessBestAnnounced: Boolean = false,
     val paused: Boolean = false,
     val invulnerableTimer: Float = 0f,
     val shieldTimer: Float = 0f,

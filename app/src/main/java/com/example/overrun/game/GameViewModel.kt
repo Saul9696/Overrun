@@ -187,7 +187,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             reduceMotion = prefs.getBoolean("reduce_motion", false),
             screenShakeEnabled = prefs.getBoolean("screen_shake", true),
             hapticsEnabled = prefs.getBoolean("haptics", true),
-            largeHudText = prefs.getBoolean("large_hud_text", false)
+            largeHudText = prefs.getBoolean("large_hud_text", false),
+            endlessBestScore = prefs.getInt("endless_best_score", 0),
+            endlessBestStage = prefs.getInt("endless_best_stage", 0)
         )
         soundManager.startBgm()
     }
@@ -208,8 +210,40 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         reduceMotion = state.reduceMotion,
         screenShakeEnabled = state.screenShakeEnabled,
         hapticsEnabled = state.hapticsEnabled,
-        largeHudText = state.largeHudText
+        largeHudText = state.largeHudText,
+        endlessBestScore = state.endlessBestScore,
+        endlessBestStage = state.endlessBestStage
     )
+
+    fun onStartEndless() {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        val build = TalentBuild()
+        state = withUserPrefs(
+            GameState(
+                phase = GamePhase.PLAYING,
+                endless = true,
+                playerHealth = build.maxHealth,
+                levelBannerTimer = 2.5f
+            ).withTalentBuild(build)
+        )
+    }
+
+    /** Stores a finished Endless run if it beat the record, and notes that it did. */
+    private fun GameState.withEndlessRecord(): GameState {
+        if (!endless) return this
+        val beatScore = score > endlessBestScore
+        val bestScore = maxOf(score, endlessBestScore)
+        val bestStage = maxOf(endlessStage, endlessBestStage)
+        prefs.edit()
+            .putInt("endless_best_score", bestScore)
+            .putInt("endless_best_stage", bestStage)
+            .apply()
+        return copy(endlessBestScore = bestScore, endlessBestStage = bestStage, endlessNewBest = beatScore)
+    }
+
+    /** Each full cycle through the five arenas makes the next one harder. */
+    private fun endlessLoop(): Int = if (state.endless) (state.endlessStage - 1) / 5 else 0
 
     fun onLaunch() {
         soundManager.powerup()
@@ -409,10 +443,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onRetry() {
-        selectLevel(state.currentLevel)
+        if (state.endless) onStartEndless() else selectLevel(state.currentLevel)
     }
 
     fun onMainMenu() {
+        if (state.endless) {
+            onBackToStart()
+            return
+        }
         soundManager.stopBossMusic()
         soundManager.startBgm()
         state = state.copy(
@@ -433,6 +471,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             editor.remove("best_time_$i")
         }
         editor.remove("last_completed_level")
+        editor.remove("endless_best_score")
+        editor.remove("endless_best_stage")
         editor.apply()
         soundManager.stopBossMusic()
         soundManager.startBgm()
@@ -441,7 +481,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             bestStars = List(5) { 0 },
             bestCombos = List(5) { 0 },
             bestTimes = List(5) { 0f },
-            lastCompletedLevel = 0
+            lastCompletedLevel = 0,
+            endlessBestScore = 0,
+            endlessBestStage = 0
         )
     }
 
@@ -467,6 +509,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onQuitToMenu() {
+        if (state.endless) {
+            state = state.withEndlessRecord()
+            onBackToStart()
+            return
+        }
         soundManager.stopBossMusic()
         soundManager.startBgm()
         state = state.copy(
@@ -564,13 +611,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun comboMultiplier(combo: Int): Int = (1 + combo / 8).coerceAtMost(5)
 
     private fun levelSpeedMult() = 0.55f + state.currentLevel * 0.1f
-    private fun levelSpawnInterval() = maxOf(0.45f, 1.5f - (state.currentLevel - 1) * 0.15f)
-    private fun levelBossSpawnTime() = bossSpawnTimeForLevel(state.currentLevel)
-    private fun levelBossHp() = (20 + state.currentLevel * 14) * HEALTH_PER_HIT
+    private fun levelSpawnInterval() =
+        maxOf(0.45f, 1.5f - (state.currentLevel - 1) * 0.15f) / (1f + endlessLoop() * 0.18f)
+    private fun levelBossSpawnTime() = state.bossArrivalSec()
+    private fun levelBossHp() =
+        ((20 + state.currentLevel * 14) * HEALTH_PER_HIT * (1f + endlessLoop() * 0.7f)).toInt()
     private fun levelBossBurst() = when (state.currentLevel) { 1 -> 1; 2 -> 2; 3 -> 2; else -> 3 }
-    private fun levelBossFireInterval() = when (state.currentLevel) { 1 -> 2.6f; 2 -> 2.1f; 3 -> 1.8f; 4 -> 1.5f; else -> 1.3f }
+    private fun levelBossFireInterval() =
+        maxOf(0.7f, when (state.currentLevel) { 1 -> 2.6f; 2 -> 2.1f; 3 -> 1.8f; 4 -> 1.5f; else -> 1.3f } / (1f + endlessLoop() * 0.12f))
     private fun levelBossSpeed() = 0.08f + state.currentLevel * 0.02f
-    private fun levelEnemySpeed() = 0.11f + state.currentLevel * 0.02f
+    private fun levelEnemySpeed() = (0.11f + state.currentLevel * 0.02f) * minOf(1.6f, 1f + endlessLoop() * 0.1f)
     private fun bossPatternForLevel(level: Int) = when (level) {
         1 -> BossPattern.AIMED
         2 -> BossPattern.FAN
@@ -646,7 +696,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         s = s.copy(survivalTimeSec = s.survivalTimeSec + deltaSec)
 
         if (s.boss == null && s.bossDeathTimer <= 0f) {
-            val newWave = 1 + (s.survivalTimeSec / 12f).toInt()
+            val newWave = 1 + ((s.survivalTimeSec - s.stageStartSec) / 12f).toInt()
             if (newWave != s.wave) {
                 val waveBonus = (50 * newWave * s.scoreMultiplier).toInt()
                 val bonusX = 0.3f + Random.nextFloat() * 0.4f
@@ -746,11 +796,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (s.bossMusicPlaying) soundManager.stopBossMusic()
             soundManager.stopBgm()
             s = s.copy(phase = GamePhase.GAME_OVER, playerHealth = 0, bossMusicPlaying = false, paused = false)
+                .withEndlessRecord()
         }
 
         if (s.bossJustDefeated && s.phase == GamePhase.PLAYING) {
             if (s.bossDeathTimer > 0f) {
                 s = s.copy(bossJustDefeated = true)
+            } else if (s.endless) {
+                s = nextEndlessStage(s)
             } else {
                 soundManager.stopBossMusic()
                 soundManager.stopBgm()
@@ -798,7 +851,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             s = s.copy(bossJustDefeated = false)
         }
 
+        if (s.endless && !s.endlessBestAnnounced && s.endlessBestScore > 0 && s.score > s.endlessBestScore) {
+            s = s.copy(
+                endlessBestAnnounced = true,
+                floatingTexts = s.floatingTexts + FloatingText("NEW BEST!", 0.5f, 0.42f)
+            )
+            soundManager.powerup()
+        }
+
         state = s
+    }
+
+    /** The run goes on: a new arena, a score bonus and one life back. */
+    private fun nextEndlessStage(s: GameState): GameState {
+        soundManager.stopBossMusic()
+        soundManager.startBgm()
+        soundManager.victory()
+        val stage = s.endlessStage + 1
+        val bonus = (200 * s.endlessStage * s.scoreMultiplier).toInt()
+        return s.copy(
+            endlessStage = stage,
+            currentLevel = (stage - 1) % 5 + 1,
+            stageStartSec = s.survivalTimeSec,
+            wave = 1,
+            score = s.score + bonus,
+            playerHealth = minOf(s.playerMaxHealth, s.playerHealth + 1),
+            bossJustDefeated = false,
+            bossMusicPlaying = false,
+            bossSupplyDropped = false,
+            supplyPodsDropped = 0,
+            hitsTaken = 0,
+            levelBannerTimer = 2.5f,
+            floatingTexts = s.floatingTexts + FloatingText("STAGE BONUS +$bonus", 0.5f, 0.5f)
+        )
     }
 
     private fun fireBullets(s: GameState, deltaMs: Float): GameState {
@@ -1193,7 +1278,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun moveBossLaser(s: GameState, deltaSec: Float): GameState {
         if (s.boss == null) return s.copy(bossLaser = BossLaser())
-        if (s.currentLevel < 5) return s.copy(bossLaser = BossLaser())
+        if (s.boss.pattern != BossPattern.LASER_SWEEP) return s.copy(bossLaser = BossLaser())
 
         var laser = s.bossLaser
 

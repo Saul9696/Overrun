@@ -78,6 +78,13 @@ private fun OverrunApp(viewModel: GameViewModel) {
     val scope = rememberCoroutineScope()
     var introPlayed by rememberSaveable { mutableStateOf(false) }
     val launchFlash = remember { Animatable(0f) }
+    val flashInto: (() -> Unit) -> Unit = { start ->
+        scope.launch {
+            launchFlash.snapTo(1f)
+            start()
+            launchFlash.animateTo(0f, tween(550))
+        }
+    }
 
     CompositionLocalProvider(LocalReduceMotion provides state.reduceMotion) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -89,13 +96,10 @@ private fun OverrunApp(viewModel: GameViewModel) {
                     onSkip = viewModel::onSkipStory
                 )
                 GamePhase.START -> StartScreen(
-                    onPlay = {
-                        scope.launch {
-                            launchFlash.snapTo(1f)
-                            viewModel.onStartGame()
-                            launchFlash.animateTo(0f, tween(550))
-                        }
-                    },
+                    onPlay = { flashInto(viewModel::onStartGame) },
+                    onEndless = { flashInto(viewModel::onStartEndless) },
+                    endlessBest = state.endlessBestScore,
+                    endlessBestStage = state.endlessBestStage,
                     onSettings = viewModel::onOpenSettings,
                     playIntro = !introPlayed,
                     onIntroFinished = { introPlayed = true },
@@ -173,6 +177,9 @@ private fun OverrunApp(viewModel: GameViewModel) {
                     score = state.score,
                     bestCombo = state.bestCombo,
                     timeSec = state.survivalTimeSec,
+                    endlessStage = if (state.endless) state.endlessStage else null,
+                    endlessBest = state.endlessBestScore,
+                    newBest = state.endlessNewBest,
                     onRetry = viewModel::onRetry,
                     onMainMenu = viewModel::onMainMenu
                 )

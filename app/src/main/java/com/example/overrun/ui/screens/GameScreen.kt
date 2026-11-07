@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.ui.components.drawSparkShip
 import com.example.overrun.game.BossLaser
-import com.example.overrun.game.bossSpawnTimeForLevel
+import com.example.overrun.game.bossArrivalSec
 import com.example.overrun.game.BossProjectile
 import com.example.overrun.game.Enemy
 import com.example.overrun.game.EnemyType
@@ -445,7 +445,7 @@ fun GameScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "LEVEL ${state.currentLevel}",
+                    text = if (state.endless) "STAGE ${state.endlessStage}" else "LEVEL ${state.currentLevel}",
                     color = Color(0xFF80D8FF).copy(alpha = alpha),
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Bold
@@ -620,7 +620,10 @@ private fun HUD(
             verticalAlignment = Alignment.Top
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                HudCaption("SCORE", scale)
+                HudCaption(
+                    if (state.endless && state.endlessBestScore > 0) "BEST ${state.endlessBestScore}" else "SCORE",
+                    scale
+                )
                 Text(
                     text = "${state.score}",
                     color = Color.White,
@@ -648,14 +651,14 @@ private fun HUD(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HudCaption("LEVEL ${state.currentLevel}", scale)
+                HudCaption(if (state.endless) "STAGE ${state.endlessStage}" else "LEVEL ${state.currentLevel}", scale)
                 Spacer(modifier = Modifier.width(10.dp))
                 PauseButton(paused = state.paused, onClick = onTogglePause)
             }
         }
 
         if (state.boss == null && !state.paused) {
-            val bossIn = bossSpawnTimeForLevel(state.currentLevel) - state.survivalTimeSec
+            val bossIn = state.bossArrivalSec() - state.survivalTimeSec
             if (bossIn > 0f && bossIn <= 6f) {
                 Text(
                     text = "BOSS IN ${ceil(bossIn).toInt()}",

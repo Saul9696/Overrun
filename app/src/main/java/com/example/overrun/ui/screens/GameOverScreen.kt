@@ -36,6 +36,7 @@ import com.example.overrun.ui.components.LocalReduceMotion
 import com.example.overrun.ui.components.ScreenBackdrop
 import com.example.overrun.ui.components.ScreenCaption
 import com.example.overrun.ui.components.ScreenTitle
+import com.example.overrun.ui.components.StarGold
 import com.example.overrun.ui.components.StatRow
 import com.example.overrun.ui.components.StatTile
 import com.example.overrun.ui.components.drawSparkShip
@@ -49,6 +50,9 @@ fun GameOverScreen(
     score: Int,
     bestCombo: Int,
     timeSec: Float,
+    endlessStage: Int? = null,
+    endlessBest: Int = 0,
+    newBest: Boolean = false,
     onRetry: () -> Unit,
     onMainMenu: () -> Unit
 ) {
@@ -88,7 +92,10 @@ fun GameOverScreen(
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            ScreenCaption("LEVEL $level", color = Color(0xFFFF9E94))
+            ScreenCaption(
+                if (endlessStage != null) "ENDLESS  ·  STAGE $endlessStage" else "LEVEL $level",
+                color = Color(0xFFFF9E94)
+            )
             Spacer(modifier = Modifier.height(4.dp))
             ScreenTitle("SPARK IS DOWN", fontSize = 30.sp)
             Spacer(modifier = Modifier.height(12.dp))
@@ -99,10 +106,18 @@ fun GameOverScreen(
                 fontStyle = FontStyle.Italic,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(26.dp))
+            if (newBest) {
+                Spacer(modifier = Modifier.height(12.dp))
+                ScreenCaption("NEW BEST", color = StarGold)
+            }
+            Spacer(modifier = Modifier.height(if (newBest) 14.dp else 26.dp))
             StatRow {
                 StatTile("SCORE", "$score", Modifier.weight(1f))
-                StatTile("TIME", "${timeSec.toInt()}s", Modifier.weight(1f))
+                if (endlessStage != null) {
+                    StatTile("BEST", "$endlessBest", Modifier.weight(1f))
+                } else {
+                    StatTile("TIME", "${timeSec.toInt()}s", Modifier.weight(1f))
+                }
                 StatTile("COMBO", "$bestCombo", Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.height(30.dp))
