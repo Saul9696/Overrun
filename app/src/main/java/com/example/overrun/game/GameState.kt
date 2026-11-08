@@ -28,13 +28,15 @@ data class Bullet(
 )
 
 /**
- * Health is counted in half-shots: a main shot deals two points per point of [bulletDamage], and a
- * side-cannon shot deals one.
+ * Health is counted in quarter-shots: a plain main shot deals [HEALTH_PER_HIT] points, so each
+ * damage upgrade can add a modest 25%. Side-cannon shots deal half of a main shot.
  */
-fun shotDamage(bulletDamage: Int, crit: Boolean, sideShot: Boolean): Int =
-    bulletDamage * (if (sideShot) 1 else 2) * (if (crit) 2 else 1)
+fun shotDamage(shotPower: Int, crit: Boolean, sideShot: Boolean): Int {
+    val base = if (sideShot) maxOf(1, shotPower / 2) else shotPower
+    return if (crit) base * 2 else base
+}
 
-const val HEALTH_PER_HIT = 2
+const val HEALTH_PER_HIT = 4
 
 private var nextEnemyId = 0L
 

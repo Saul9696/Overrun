@@ -3,7 +3,7 @@
 Three seamless loops that share one melody, the "lantern theme":
   menu   - Lanterns:     slow and sombre, A minor
   stage  - Hold the Sky: tense and driving, A harmonic minor
-  boss   - Overrun:      dark and heavy, D with a chromatic slide
+  boss   - Overrun:      low droning dread on A, with B-flat grinding against it
 """
 import sys
 import wave
@@ -441,69 +441,108 @@ def stage_track():
 # 3. Boss: "Overrun"
 # ---------------------------------------------------------------------------------------------
 
-def power(root):
-    """Root, fifth and octave: no third, so it reads as heavy rather than happy or sad."""
-    return [root, root + 7, root + 12]
+def drone_note(f, dur, cutoff=420, wobble_hz=0.15):
+    """A long, dark sustained tone whose filter slowly opens and closes."""
+    n = int((dur + 1.5) * SR)
+    t = np.arange(n) / SR
+    voices = sum(saw(f * (1 + d), t + rng.random(), 18) for d in (-0.006, 0.0, 0.006)) / 3
+    dark = lowpass(voices, cutoff * 0.6, 2)
+    open_ = lowpass(voices, cutoff * 1.6, 2)
+    mix = 0.5 + 0.5 * np.sin(2 * np.pi * wobble_hz * t)
+    return (dark * (1 - mix) + open_ * mix) * env(n, 1.5, 0.5, 0.9, 1.5)
+
+
+def throb_note(f, dur, cutoff=520):
+    """One pulse of the throbbing low synth."""
+    n = int((dur + 0.04) * SR)
+    t = np.arange(n) / SR
+    sig = lowpass(saw(f, t, 24) * 0.7 + np.sin(2 * np.pi * f * t) * 0.5, cutoff, 2)
+    return np.tanh(sig * 2.2) / np.tanh(2.2) * np.exp(-t * 9) * env(n, 0.004, 0.05, 1.0, 0.03)
+
+
+def cello_swell(f, dur):
+    """A slow bowed swell: rises and falls rather than hitting."""
+    n = int((dur + 0.6) * SR)
+    t = np.arange(n) / SR
+    wobble = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t)
+    phase = np.cumsum(2 * np.pi * f * wobble / SR)
+    sig = np.zeros(n)
+    for k in range(1, int(min(16, (SR / 2.2) / f)) + 1):
+        sig += np.sin(k * phase) / k
+    sig = lowpass(sig * 0.6, 900, 2)
+    shape = np.sin(np.pi * np.clip(t / (dur + 0.3), 0, 1)) ** 1.5
+    return sig * shape
+
+
+def boom():
+    """A deep, slow drum hit that rolls rather than snaps."""
+    n = int(1.2 * SR)
+    t = np.arange(n) / SR
+    pitch = 52 + 60 * np.exp(-t * 18)
+    phase = np.cumsum(2 * np.pi * pitch / SR)
+    body = np.sin(phase) * np.exp(-t * 3.2)
+    thud = lowpass(rng.standard_normal(n) * np.exp(-t * 40), 900, 2) * 0.5
+    return np.tanh((body + thud) * 1.6)
 
 
 def boss_track():
-    tr = Track(bpm=128, bars=32, tail=4.5)
-    # A chromatic slide: D, D, E-flat, E-flat, C, C, D-flat, A. Dark and unresolved.
-    roots = ["D2", "D2", "D#2", "D#2", "C2", "C2", "C#2", "A1"]
+    """Dread rather than speed: a droning A, a throbbing pulse and B-flat grinding against it."""
+    tr = Track(bpm=120, bars=32, tail=6.0)
+    # Each pair of bars rests on a root; the pulse and swells move while the drone holds A.
+    roots = ["A1", "A1", "A#1", "A1", "F1", "E1", "A#1", "A1"]
     kicks = []
     for bar in range(32):
         section = bar // 8
         r = m(roots[bar % 8])
         start = bar * 4
-        chord = power(r + 12)
-        # A low choir pad with a minor second rubbing against the root.
-        for k, note in enumerate((r + 12, r + 19, r + 25)):
-            tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=0.6, release=1.0, cutoff=700, brightness=18),
-                   pan=(-0.7, 0, 0.7)[k], gain=(0.22, 0.2, 0.1)[k])
-        # Galloping, overdriven bass: da-da-dum.
-        for s16 in (0, 0.5, 0.75, 1.5, 2, 2.5, 2.75, 3.5):
-            tr.add("bass", start + s16, bass_note(hz(r + 12), tr.seconds(0.22), cutoff=1300, drive=4.0, harmonics=40), gain=0.36)
-        # Half-time drums: heavy rather than fast.
-        for b in (0, 0.75, 2.5):
-            tr.add("kick", start + b, kick(1.6, body_hz=58, decay=12), gain=0.62)
-            kicks.append(start + b)
-        tr.add("snare", start + 2, snare(), gain=0.7)
-        for s8 in range(8):
-            tr.add("hat", start + s8 * 0.5, hat(open_=(s8 == 7)), pan=0.3, gain=0.22)
-        # Low brass hits on the downbeats from the second section on.
-        if section >= 1:
-            for b in (0, 2.5):
-                for k, note in enumerate(chord):
-                    tr.add("brass", start + b, brass_stab(hz(note), tr.seconds(0.6), cutoff=1300), pan=(-0.4, 0, 0.4)[k], gain=0.2)
-        # A low bell tolling every other bar.
+        if bar % 4 == 0:
+            tr.add("drone", start, drone_note(hz(m("A1")), tr.seconds(16)), gain=0.5)
+            tr.add("drone", start, drone_note(hz(m("A2")), tr.seconds(16), cutoff=520, wobble_hz=0.11), pan=0.3, gain=0.26)
+        # The throb: sixteenths that accent like a heartbeat under pressure.
+        for s16 in range(16):
+            accent = 1.0 if s16 % 4 == 0 else (0.75 if s16 % 4 == 2 else 0.5)
+            tr.add("throb", start + s16 * 0.25, throb_note(hz(r + 12), tr.seconds(0.2)), gain=0.34 * accent)
+        # The grinding cluster: A against B-flat, with the fifth above.
         if bar % 2 == 0:
-            tr.add("toll", start, bell(hz(r + 24), tr.seconds(3)), pan=-0.2, gain=0.22)
+            for k, note in enumerate(("A3", "A#3", "E4")):
+                tr.add("cluster", start, pad_note(hz(m(note)), tr.seconds(8), attack=2.5, release=2.5, cutoff=650, brightness=14),
+                       pan=(-0.6, 0.6, 0)[k], gain=(0.16, 0.13, 0.1)[k])
+        # Slow bowed swells from the second section on.
+        if section >= 1 and bar % 2 == 1:
+            tr.add("cello", start, cello_swell(hz(r + 12), tr.seconds(4)), pan=-0.3, gain=0.32)
+            tr.add("cello", start, cello_swell(hz(r + 19), tr.seconds(4)), pan=0.3, gain=0.2)
+        # Sparse, booming drums once the fight is under way.
+        if section >= 1:
+            for b in (0, 2.75):
+                tr.add("boom", start + b, boom(), gain=0.7)
+                kicks.append(start + b)
+            if section >= 2:
+                tr.add("snare", start + 2, snare(), gain=0.45)
         if bar % 8 == 7:
-            for i, f in enumerate((150, 120, 98, 80)):
-                tr.add("tom", start + 3 + i * 0.25, tom(f), pan=(-0.5, -0.15, 0.15, 0.5)[i], gain=0.6)
-            tr.add("fx", start, riser(tr.seconds(4)), gain=0.6)
-        if bar % 8 == 0:
-            tr.add("fx", start, crash(), gain=0.5)
+            for i, f in enumerate((120, 100, 82, 68)):
+                tr.add("tom", start + 2 + i * 0.5, tom(f), pan=(-0.5, -0.15, 0.15, 0.5)[i], gain=0.55)
+            tr.add("fx", start, riser(tr.seconds(4)), gain=0.35)
 
-    # The lantern theme, low and twisted: the flat second makes it sinister.
-    dark = [("D4", 1), ("F4", 1), ("A4", 1.5), ("G4", 0.5), ("F4", 1), ("D#4", 1), ("C#4", 1), ("D4", 1)]
-    dark_answer = [("A4", 1), ("G4", 1), ("F4", 1.5), ("D#4", 0.5), ("D4", 1), ("C#4", 1), ("A3", 1), ("D4", 1)]
-    lead = lambda f, d: lead_note(f, d, cutoff=1800, vibrato=0.007)
-    melody(tr, "lead", 32, dark, lead, gain=0.44, length_scale=2)
-    melody(tr, "lead", 96, dark_answer, lead, gain=0.44, length_scale=2)
-    melody(tr, "lead", 96, dark_answer, lead, transpose=-12, pan=0.3, gain=0.24, length_scale=2)
+    # The lantern theme, low and in the shadow of the drone.
+    dark = [("A3", 1), ("C4", 1), ("E4", 1.5), ("D4", 0.5), ("C4", 1), ("A#3", 1), ("G3", 1), ("A3", 1)]
+    dark_answer = [("E4", 1), ("D4", 1), ("C4", 1.5), ("A#3", 0.5), ("A3", 1), ("G3", 1), ("F3", 1), ("A3", 1)]
+    lead = lambda f, d: lead_note(f, d, cutoff=1100, vibrato=0.006)
+    melody(tr, "lead", 64, dark, lead, gain=0.5, length_scale=2)
+    melody(tr, "lead", 96, dark_answer, lead, gain=0.5, length_scale=2)
+    melody(tr, "lead", 96, dark_answer, lead, transpose=-12, pan=0.25, gain=0.3, length_scale=2)
 
-    duck = sidechain(tr, kicks, depth=0.3, release=0.18)
-    for name in ("pad", "bass", "brass"):
+    duck = sidechain(tr, kicks, depth=0.3, release=0.3)
+    for name in ("throb", "cluster", "cello"):
         if name in tr.stems:
             tr.stems[name] *= duck
     return master(
         tr,
-        {"kick": 1.0, "snare": 1.0, "hat": 0.9, "bass": 1.0, "pad": 1.0, "brass": 1.0, "lead": 1.0, "tom": 1.0, "fx": 1.0, "toll": 1.0},
-        reverb_stems=("pad", "brass", "lead", "snare", "tom", "toll"),
-        rev_wet=0.32,
-        rev_decay=2.6,
-        target_rms=0.16,
+        {"drone": 1.0, "throb": 1.0, "cluster": 1.0, "cello": 1.0, "boom": 1.0, "snare": 1.0,
+         "tom": 1.0, "fx": 1.0, "lead": 1.0},
+        reverb_stems=("cluster", "cello", "boom", "snare", "tom", "lead"),
+        rev_wet=0.4,
+        rev_decay=3.4,
+        target_rms=0.15,
     )
 
 

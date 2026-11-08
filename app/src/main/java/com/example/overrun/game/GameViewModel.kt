@@ -709,12 +709,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             emptyList()
                         },
-                    pickups = s.pickups + Pickup(
-                        xFraction = bonusX,
-                        yFraction = 0.14f,
-                        type = PickupType.POWER_CORE,
-                        speedFractionPerSec = 0.08f
-                    )
+                    // The supply run covers the build-up to the boss, so no extra drop then.
+                    pickups = if (s.survivalTimeSec >= levelBossSpawnTime() - SUPPLY_LEAD_SECONDS) {
+                        s.pickups
+                    } else {
+                        s.pickups + Pickup(
+                            xFraction = bonusX,
+                            yFraction = 0.14f,
+                            type = PickupType.POWER_CORE,
+                            speedFractionPerSec = 0.08f
+                        )
+                    }
                 )
             }
         }

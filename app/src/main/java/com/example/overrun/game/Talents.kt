@@ -60,7 +60,7 @@ val allTalents: List<Talent> = listOf(
         id = TalentId.RAPID_COILS,
         name = "Rapid Coils",
         tagline = "Make the trigger jealous.",
-        description = "Fire 8% faster per rank.",
+        description = "Fire 5% faster per rank.",
         branch = TalentBranch.CANNON,
         icon = TalentIcon.COIL,
         maxRank = 5
@@ -87,7 +87,7 @@ val allTalents: List<Talent> = listOf(
         id = TalentId.HEAVY_SLUGS,
         name = "Heavy Slugs",
         tagline = "Big. Mean. Chonky.",
-        description = "+1 bullet damage per rank.",
+        description = "+25% shot damage per rank.",
         branch = TalentBranch.CANNON,
         icon = TalentIcon.SLUG,
         maxRank = 4
@@ -105,7 +105,7 @@ val allTalents: List<Talent> = listOf(
         id = TalentId.OVERCLOCKED_CORE,
         name = "Overclocked Core",
         tagline = "Too much power? Perfect.",
-        description = "+1 damage and 20% faster fire. Needs 6 Cannon ranks.",
+        description = "+25% damage and 15% faster fire. Needs 6 Cannon ranks.",
         branch = TalentBranch.CANNON,
         icon = TalentIcon.CORE,
         maxRank = 1,
@@ -226,14 +226,15 @@ data class TalentBuild(
     fun withRank(id: TalentId): TalentBuild =
         copy(ranks = ranks + (id to (rank(id) + 1)))
 
+    /** Damage of one main shot, in quarter-shots: 4 is a plain shot, and each upgrade adds 25%. */
     val bulletDamage: Int
-        get() = 1 + rank(TalentId.HEAVY_SLUGS) +
+        get() = HEALTH_PER_HIT + rank(TalentId.HEAVY_SLUGS) +
             if (rank(TalentId.OVERCLOCKED_CORE) > 0) 1 else 0
 
     val fireIntervalMs: Long
         get() {
-            val base = (400L - rank(TalentId.RAPID_COILS) * 32L).coerceAtLeast(180L)
-            return if (rank(TalentId.OVERCLOCKED_CORE) > 0) (base * 0.8f).toLong() else base
+            val base = (400L - rank(TalentId.RAPID_COILS) * 20L).coerceAtLeast(260L)
+            return if (rank(TalentId.OVERCLOCKED_CORE) > 0) (base * 0.85f).toLong() else base
         }
 
     val extraShooterCount: Int

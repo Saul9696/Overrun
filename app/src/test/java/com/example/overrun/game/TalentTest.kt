@@ -11,21 +11,29 @@ class TalentTest {
 
     @Test
     fun sideShots_dealHalfAMainShot() {
-        assertEquals(2, shotDamage(1, crit = false, sideShot = false))
-        assertEquals(1, shotDamage(1, crit = false, sideShot = true))
-        assertEquals(4, shotDamage(1, crit = true, sideShot = false))
-        assertEquals(4, shotDamage(2, crit = false, sideShot = false))
+        assertEquals(4, shotDamage(4, crit = false, sideShot = false))
+        assertEquals(2, shotDamage(4, crit = false, sideShot = true))
+        assertEquals(8, shotDamage(4, crit = true, sideShot = false))
+        assertEquals(5, shotDamage(5, crit = false, sideShot = false))
     }
 
     @Test
     fun oneMainShot_doesNotKillAStandardEnemy() {
-        assertTrue(shotDamage(1, crit = false, sideShot = false) < EnemyType.DRIFTER.maxHealth)
+        assertTrue(shotDamage(4, crit = false, sideShot = false) < EnemyType.DRIFTER.maxHealth)
+    }
+
+    @Test
+    fun fourCannonPicks_stayUnderTwiceTheDamageRate() {
+        val base = TalentBuild()
+        val built = base.withRanks(TalentId.HEAVY_SLUGS, 2).withRanks(TalentId.RAPID_COILS, 2)
+        val rate = { b: TalentBuild -> b.bulletDamage / b.fireIntervalMs.toFloat() }
+        assertTrue(rate(built) / rate(base) < 2f)
     }
 
     @Test
     fun emptyBuild_hasBaseStats() {
         val build = TalentBuild()
-        assertEquals(1, build.bulletDamage)
+        assertEquals(4, build.bulletDamage)
         assertEquals(400L, build.fireIntervalMs)
         assertEquals(5, build.maxHealth)
         assertEquals(8, build.dropThreshold)
@@ -38,8 +46,8 @@ class TalentTest {
             .withRanks(TalentId.RAPID_COILS, 5)
             .withRanks(TalentId.HEAVY_SLUGS, 2)
 
-        assertEquals(240L, build.fireIntervalMs)
-        assertEquals(3, build.bulletDamage)
+        assertEquals(300L, build.fireIntervalMs)
+        assertEquals(6, build.bulletDamage)
     }
 
     @Test
@@ -53,8 +61,8 @@ class TalentTest {
         assertTrue(sixRanks.isAvailable(TalentId.OVERCLOCKED_CORE))
 
         val coreBuild = sixRanks.withRank(TalentId.OVERCLOCKED_CORE)
-        assertEquals(2, coreBuild.bulletDamage)
-        assertEquals(192L, coreBuild.fireIntervalMs)
+        assertEquals(5, coreBuild.bulletDamage)
+        assertEquals(255L, coreBuild.fireIntervalMs)
     }
 
     @Test
