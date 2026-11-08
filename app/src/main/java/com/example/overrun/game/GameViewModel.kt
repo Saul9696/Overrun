@@ -102,6 +102,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         EnemyType.DASHER -> 0xFFFFD24A
         EnemyType.SPLITTER -> 0xFFC07BFF
         EnemyType.MITE -> 0xFFFF6B5E
+        EnemyType.BULWARK -> 0xFFFF7A3A
     }
 
     private fun enemyBlastSize(type: EnemyType): Float = when (type) {
@@ -109,6 +110,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         EnemyType.SPLITTER -> 0.12f
         EnemyType.SHOOTER, EnemyType.DASHER -> 0.1f
         EnemyType.MITE -> 0.055f
+        EnemyType.BULWARK -> 0.15f
         else -> 0.085f
     }
 
@@ -660,6 +662,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             shieldTimer = maxOf(0f, s.shieldTimer - deltaSec),
             bombFlashTimer = maxOf(0f, s.bombFlashTimer - deltaSec),
             waveBannerTimer = maxOf(0f, s.waveBannerTimer - deltaSec),
+            formationBannerTimer = maxOf(0f, s.formationBannerTimer - deltaSec),
             supplyDropBannerTimer = maxOf(0f, s.supplyDropBannerTimer - deltaSec),
             supplyShipTimer = maxOf(0f, s.supplyShipTimer - deltaSec),
             levelBannerTimer = maxOf(0f, s.levelBannerTimer - deltaSec),
@@ -747,6 +750,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 supplyPodsDropped = 0
             )
         }
+
+        if (shouldLaunchGauntlet(s)) s = launchGauntlet(s)
 
         // The ship releases its pods one at a time once it has arrived and opened its bay.
         val supplyElapsed = SUPPLY_RUN_SECONDS - s.supplyShipTimer
@@ -893,6 +898,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             bossMusicPlaying = false,
             bossSupplyDropped = false,
             supplyPodsDropped = 0,
+            formationSpawned = false,
             hitsTaken = 0,
             levelBannerTimer = 2.5f,
             floatingTexts = s.floatingTexts + FloatingText("STAGE BONUS +$bonus", 0.5f, 0.5f)
@@ -998,7 +1004,46 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** From Level 2 (and Endless stage 2) each stage brings one gauntlet, well before the boss. */
+    private fun shouldLaunchGauntlet(s: GameState): Boolean {
+        val eligible = if (s.endless) s.endlessStage >= 2 else s.currentLevel >= 2
+        val elapsed = s.survivalTimeSec - s.stageStartSec
+        return eligible && !s.formationSpawned && s.boss == null && s.bossDeathTimer <= 0f &&
+            elapsed >= FORMATION_START_SEC && s.survivalTimeSec < levelBossSpawnTime() - 11f
+    }
+
+    /**
+     * Rows of Bulwarks, each with a single gap, alternating sides so the player has to weave
+     * left and right to get through.
+     */
+    private fun launchGauntlet(s: GameState): GameState {
+        val rows = 4 + (if (s.currentLevel >= 4) 1 else 0) + endlessLoop()
+        val speed = 0.17f * (1f + 0.04f * s.currentLevel)
+        val slots = List(8) { 0.0625f + it * 0.125f }
+        val gaps = listOf(listOf(1, 2), listOf(5, 6))
+        val startLeft = Random.nextBoolean()
+        val wall = mutableListOf<Enemy>()
+        for (row in 0 until rows) {
+            val gap = if (row == rows - 1 && rows >= 5) listOf(3, 4) else gaps[(row + if (startLeft) 0 else 1) % 2]
+            val y = -0.08f - row * 0.24f
+            for ((k, x) in slots.withIndex()) {
+                if (k in gap) continue
+                wall += Enemy(xFraction = x, yFraction = y, speedFractionPerSec = speed, type = EnemyType.BULWARK)
+            }
+        }
+        soundManager.beamCharge()
+        return s.copy(
+            formationSpawned = true,
+            formationBannerTimer = 2.8f,
+            enemies = s.enemies + wall
+        )
+    }
+
     private fun spawnEnemies(s: GameState, deltaSec: Float): GameState {
+        // Hold back the usual enemies while a gauntlet is still crossing the screen.
+        if (s.enemies.any { it.type == EnemyType.BULWARK && it.yFraction < 1.05f }) {
+            return if (s.enemySpawnTimer == 0f) s else s.copy(enemySpawnTimer = 0f)
+        }
         val bossFightActive = s.boss != null || s.bossDeathTimer > 0f
         val bossImminent = s.boss == null && s.bossDeathTimer <= 0f &&
             s.survivalTimeSec >= levelBossSpawnTime() - (SUPPLY_LEAD_SECONDS - 1.5f)
@@ -1375,7 +1420,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         bullet.xFraction, bullet.yFraction,
                         EntitySize.BULLET_WIDTH, EntitySize.BULLET_HEIGHT,
                         enemy.xFraction, enemy.yFraction,
-                        EntitySize.ENEMY_WIDTH, EntitySize.ENEMY_HEIGHT
+                        EntitySize.ENEMY_WIDTH * enemy.type.hitScale, EntitySize.ENEMY_HEIGHT
                     )
                 ) {
                     soundManager.hit()
@@ -1398,7 +1443,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         val points = (enemy.type.score * comboMultiplier(combo) * s.scoreMultiplier).toInt()
                         score += points
                         floatingTexts = floatingTexts + FloatingText("+$points", enemy.xFraction, enemy.yFraction)
-                        val heavy = enemy.type == EnemyType.TANK
+                        val heavy = enemy.type == EnemyType.TANK || enemy.type == EnemyType.BULWARK
                         particles = particles + wreckage(
                             enemy.xFraction,
                             enemy.yFraction,
@@ -1601,7 +1646,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     s.playerXFraction, s.playerYFraction,
                     EntitySize.PLAYER_WIDTH, EntitySize.PLAYER_HEIGHT,
                     enemy.xFraction, enemy.yFraction,
-                    EntitySize.ENEMY_WIDTH, EntitySize.ENEMY_HEIGHT
+                    EntitySize.ENEMY_WIDTH * enemy.type.hitScale, EntitySize.ENEMY_HEIGHT
                 )
             ) {
                 enemyIter.remove()

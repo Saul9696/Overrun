@@ -40,14 +40,18 @@ const val HEALTH_PER_HIT = 4
 
 private var nextEnemyId = 0L
 
-enum class EnemyType(val maxHealth: Int, val score: Int) {
+/** [hitScale] widens the hitbox so it matches how big the ship is drawn. */
+enum class EnemyType(val maxHealth: Int, val score: Int, val hitScale: Float = 1f) {
     DRIFTER(2 * HEALTH_PER_HIT, 10),
     ZIGZAG(2 * HEALTH_PER_HIT, 15),
     SHOOTER(2 * HEALTH_PER_HIT, 25),
     TANK(4 * HEALTH_PER_HIT, 40),
     DASHER(2 * HEALTH_PER_HIT, 30),
     SPLITTER(2 * HEALTH_PER_HIT, 35),
-    MITE(1 * HEALTH_PER_HIT, 5)
+    MITE(1 * HEALTH_PER_HIT, 5),
+
+    /** A blockade ship used in gauntlet formations: about ten shots to destroy, built to be avoided. */
+    BULWARK(10 * HEALTH_PER_HIT, 60, hitScale = 2f)
 }
 
 data class Enemy(
@@ -130,6 +134,9 @@ const val ENDLESS_STAGE_SECONDS = 24f
 /** When the boss of the current stage arrives, in seconds of the whole run. */
 fun GameState.bossArrivalSec(): Float =
     stageStartSec + if (endless) ENDLESS_STAGE_SECONDS else bossSpawnTimeForLevel(currentLevel)
+
+/** When in a stage the gauntlet formation sweeps in, in seconds from the stage's start. */
+const val FORMATION_START_SEC = 14f
 
 /** How long a destroyed boss takes to break apart before the level ends. */
 const val BOSS_DEATH_SECONDS = 2.4f
@@ -251,6 +258,8 @@ data class GameState(
     val supplyShipTimer: Float = 0f,
     val supplyShipX: Float = 0.5f,
     val supplyPodsDropped: Int = 0,
+    val formationSpawned: Boolean = false,
+    val formationBannerTimer: Float = 0f,
     val levelBannerTimer: Float = 0f,
     val bossWarningTimer: Float = 0f,
     val bombFlashTimer: Float = 0f,

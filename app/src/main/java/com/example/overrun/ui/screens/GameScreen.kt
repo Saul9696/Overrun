@@ -474,6 +474,32 @@ fun GameScreen(
             )
         }
 
+        if (state.formationBannerTimer > 0f && state.boss == null) {
+            val alpha = (state.formationBannerTimer / 1.2f).coerceIn(0f, 1f)
+            val pulse = 0.75f + 0.25f * sin(state.survivalTimeSec * 8f)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 120.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "GAUNTLET INCOMING",
+                    color = Color(0xFFFF8A5A).copy(alpha = alpha * pulse),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 3.sp
+                )
+                Text(
+                    text = "WEAVE THROUGH THE GAPS",
+                    color = Color.White.copy(alpha = alpha * 0.8f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.sp
+                )
+            }
+        }
+
         if (state.supplyDropBannerTimer > 0f && state.boss == null) {
             val alpha = (state.supplyDropBannerTimer / 3f).coerceIn(0f, 1f)
             val pulse = 0.75f + 0.25f * sin(state.survivalTimeSec * 11f)

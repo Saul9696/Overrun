@@ -88,6 +88,7 @@ internal fun DrawScope.drawEnemy(enemy: Enemy) {
         EnemyType.SHOOTER -> 1.2f
         EnemyType.DASHER -> 1.1f
         EnemyType.MITE -> 0.6f
+        EnemyType.BULWARK -> 1.5f
         else -> 1f
     }
     val ew = EntitySize.ENEMY_WIDTH * w * scale
@@ -108,6 +109,7 @@ internal fun DrawScope.drawEnemy(enemy: Enemy) {
         EnemyType.DASHER -> Color(0xFFFFD24A)
         EnemyType.SPLITTER -> Color(0xFFC07BFF)
         EnemyType.MITE -> Color(0xFFFF6B5E)
+        EnemyType.BULWARK -> Color(0xFFFF7A3A)
     }
     val edge = if (hit) Color.White else accent.copy(alpha = 0.85f)
 
@@ -201,6 +203,7 @@ internal fun DrawScope.drawEnemy(enemy: Enemy) {
                 drawLine(accent, Offset(0f, -0.84f), Offset(0f, 1f), strokeWidth = 0.1f)
                 drawGlowSlit(0f, 0.04f, 0.2f, 0.5f, accent, pulse)
             }
+            EnemyType.BULWARK -> drawBulwark(enemy, lit, shade, edge, accent, flicker, pulse)
             EnemyType.MITE -> {
                 drawEngine(0f, -0.8f, 0.5f, accent, flicker)
                 facetHull(
@@ -210,6 +213,41 @@ internal fun DrawScope.drawEnemy(enemy: Enemy) {
                 drawGlowSlit(0f, -0.2f, 0.3f, 0.3f, accent, pulse)
             }
         }
+    }
+}
+
+/** The gauntlet's blockade ship: wide, armoured, and showing its damage as cracks. */
+private fun DrawScope.drawBulwark(
+    enemy: Enemy,
+    lit: Color,
+    shade: Color,
+    edge: Color,
+    accent: Color,
+    flicker: Float,
+    pulse: Float
+) {
+    val health = enemy.health.toFloat() / enemy.type.maxHealth
+    drawEngine(-0.55f, -0.86f, 0.3f, accent, flicker)
+    drawEngine(0.55f, -0.86f, 0.3f, accent, 1f - flicker)
+    facetHull(
+        lit, shade, edge, 0.045f,
+        0f, -0.9f, 0.95f, -0.78f, 1.16f, -0.2f, 1.1f, 0.5f, 0.72f, 0.88f, 0f, 0.96f
+    )
+    val plate = if (enemy.hitFlash > 0f) Color.White else HullDark
+    drawPath(polyline(-0.98f, -0.62f, 0.98f, -0.62f, 0.86f, -0.3f, -0.86f, -0.3f, closed = true), plate)
+    drawPath(polyline(-0.94f, 0.08f, 0.94f, 0.08f, 0.74f, 0.66f, -0.74f, 0.66f, closed = true), plate)
+    // Ram spikes along the front edge.
+    for (x in listOf(-0.6f, -0.2f, 0.2f, 0.6f)) {
+        drawPath(polyline(x - 0.09f, 0.78f, x + 0.09f, 0.78f, x, 1.06f, closed = true), if (enemy.hitFlash > 0f) Color.White else lit)
+    }
+    drawGlowSlit(0f, -0.15f, 1.3f * (0.4f + 0.6f * health), 0.12f, accent.copy(alpha = 0.4f + 0.6f * health), pulse)
+    // Cracks spread as it takes damage.
+    val crack = Color(0xFF120B10)
+    if (health < 0.75f) drawPath(polyline(-0.7f, -0.55f, -0.5f, -0.38f, -0.58f, -0.2f), crack, style = Stroke(0.045f))
+    if (health < 0.5f) drawPath(polyline(0.4f, 0.12f, 0.58f, 0.3f, 0.48f, 0.52f, 0.66f, 0.62f), crack, style = Stroke(0.045f))
+    if (health < 0.3f) {
+        drawPath(polyline(-0.2f, 0.12f, -0.05f, 0.34f, -0.24f, 0.6f), crack, style = Stroke(0.05f))
+        drawGlowSlit(0.52f, 0.42f, 0.16f, 0.16f, Color(0xFFFFB04A), pulse)
     }
 }
 
