@@ -134,7 +134,7 @@ private data class Meteor(
 @Composable
 fun GameScreen(
     state: GameState,
-    onPlayerDrag: (Float, Float) -> Unit,
+    onPlayerMove: (Float, Float) -> Unit,
     onTogglePause: () -> Unit,
     onToggleMute: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -283,15 +283,10 @@ fun GameScreen(
                     translationY = shakeY
                 }
                 .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            onPlayerDrag(offset.x / size.width, offset.y / size.height)
-                        },
-                        onDrag = { change, _ ->
-                            change.consume()
-                            onPlayerDrag(change.position.x / size.width, change.position.y / size.height)
-                        }
-                    )
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onPlayerMove(dragAmount.x / size.width, dragAmount.y / size.height)
+                    }
                 }
         ) {
             drawRect(

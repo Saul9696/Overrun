@@ -15,6 +15,9 @@ class SoundManager(private val context: Context) {
     private val powerupId: Int
     private val bossHitId: Int
     private val victoryId: Int
+    private val beamChargeId: Int
+    private val beamFireId: Int
+    private val bombId: Int
 
     /** The three looping music tracks. Only one plays at a time. */
     private enum class Music(val resId: Int) {
@@ -49,6 +52,9 @@ class SoundManager(private val context: Context) {
         powerupId = soundPool.load(context, R.raw.powerup, 1)
         bossHitId = soundPool.load(context, R.raw.boss_hit, 1)
         victoryId = soundPool.load(context, R.raw.victory, 1)
+        beamChargeId = soundPool.load(context, R.raw.sfx_beam_charge, 1)
+        beamFireId = soundPool.load(context, R.raw.sfx_beam_fire, 1)
+        bombId = soundPool.load(context, R.raw.sfx_bomb, 1)
     }
 
     fun setMuted(m: Boolean) {
@@ -87,6 +93,9 @@ class SoundManager(private val context: Context) {
     fun powerup() = playSfx(powerupId, 0.4f)
     fun bossHit() = playSfx(bossHitId, 0.4f, 0.1f)
     fun victory() = playSfx(victoryId, 0.8f)
+    fun beamCharge() = playSfx(beamChargeId, 0.5f)
+    fun beamFire() = playSfx(beamFireId, 0.65f)
+    fun bomb() = playSfx(bombId, 0.75f)
 
     private fun player(track: Music): MediaPlayer? = players[track] ?: runCatching {
         MediaPlayer.create(context, track.resId).apply {

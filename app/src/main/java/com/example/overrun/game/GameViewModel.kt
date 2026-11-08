@@ -521,13 +521,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun onPlayerDrag(xFraction: Float, yFraction: Float) {
+    /**
+     * Moves the ship by how far the finger travelled, never to where it touched, so lifting and
+     * re-placing a finger can't teleport the ship.
+     */
+    fun onPlayerMove(dxFraction: Float, dyFraction: Float) {
+        if (state.phase != GamePhase.PLAYING || state.paused || state.talentChoices.isNotEmpty()) return
         state = state.copy(
-            playerXFraction = xFraction.coerceIn(
+            playerXFraction = (state.playerXFraction + dxFraction).coerceIn(
                 EntitySize.PLAYER_WIDTH / 2f,
                 1f - EntitySize.PLAYER_WIDTH / 2f
             ),
-            playerYFraction = yFraction.coerceIn(
+            playerYFraction = (state.playerYFraction + dyFraction).coerceIn(
                 EntitySize.PLAYER_MIN_Y,
                 EntitySize.PLAYER_MAX_Y
             )
@@ -556,7 +561,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 boss = boss.copy(health = newHealth)
             }
         }
-        soundManager.explosion()
+        soundManager.bomb()
         vibrate(80)
         var particles = s.particles
         var blasts = s.blasts + Blast(
@@ -1291,7 +1296,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     chargeTimer = 0f,
                     cooldown = 0f
                 )
-                soundManager.bossHit()
+                soundManager.beamCharge()
             } else {
                 return s.copy(bossLaser = laser.copy(cooldown = cooldown))
             }
@@ -1302,7 +1307,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             laser = laser.copy(chargeTimer = laser.chargeTimer + deltaSec)
             if (laser.chargeTimer >= LASER_CHARGE_SECONDS) {
                 laser = laser.copy(firing = true, fireTimer = 0f)
-                soundManager.explosion()
+                soundManager.beamFire()
                 vibrate(90)
                 shake = maxOf(shake, 1f)
             }

@@ -135,7 +135,7 @@ private fun OverrunApp(viewModel: GameViewModel) {
                 )
                 GamePhase.PLAYING -> GameScreen(
                     state = state,
-                    onPlayerDrag = viewModel::onPlayerDrag,
+                    onPlayerMove = viewModel::onPlayerMove,
                     onTogglePause = viewModel::onTogglePause,
                     onToggleMute = viewModel::onToggleMute,
                     onOpenSettings = viewModel::onOpenSettings,
