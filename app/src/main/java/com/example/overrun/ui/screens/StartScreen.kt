@@ -39,6 +39,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.example.overrun.ui.components.GameButtonStyle
 import com.example.overrun.ui.components.GameButton
 import androidx.compose.ui.geometry.CornerRadius
@@ -81,7 +96,7 @@ val LaunchFlashColor = Color(0xFFDFF4FF)
 
 private const val INTRO_MS = 3000
 private const val LAUNCH_MS = 1150
-private const val LOGO_REST_Y = 0.165f
+private const val LOGO_REST_Y = 0.14f
 private const val LOGO_SPLASH_Y = 0.46f
 
 private val IceBlue = Color(0xFFA9DCF7)
@@ -102,9 +117,9 @@ private class Mote(val x: Float, val y: Float, val length: Float, val speed: Flo
 private class Escort(val x: Float, val y: Float, val size: Float, val depth: Float)
 
 private val MenuEscorts = listOf(
-    Escort(x = 0.13f, y = 0.52f, size = 0.05f, depth = 0.04f),
-    Escort(x = 0.87f, y = 0.5f, size = 0.058f, depth = 0.046f),
-    Escort(x = 0.77f, y = 0.59f, size = 0.036f, depth = 0.03f)
+    Escort(x = 0.14f, y = 0.45f, size = 0.048f, depth = 0.04f),
+    Escort(x = 0.86f, y = 0.43f, size = 0.054f, depth = 0.046f),
+    Escort(x = 0.8f, y = 0.53f, size = 0.034f, depth = 0.03f)
 )
 
 private val menuStars: List<MenuStar> = Random(7).let { random ->
@@ -263,6 +278,16 @@ fun StartScreen(
                 .graphicsLayer { alpha = uiAlpha() * 0.85f }
         )
 
+        SettingsGear(
+            enabled = intro.value >= 0.9f && !launching,
+            onClick = onSettings,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 6.dp, end = 10.dp)
+                .graphicsLayer { alpha = uiAlpha() }
+        )
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -274,40 +299,126 @@ fun StartScreen(
             verticalArrangement = Arrangement.Bottom
         ) {
             val ready = intro.value >= 0.9f && !launching
-            GameButton(
-                text = "Play",
-                onClick = { startLaunch(onPlay) },
-                style = GameButtonStyle.PRIMARY,
+            MenuChoice(
+                title = "Play",
+                caption = "STORY  ·  5 LEVELS",
+                primary = true,
                 enabled = ready,
-                large = true,
-                modifier = Modifier.width(224.dp)
+                onClick = { startLaunch(onPlay) }
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GameButton(
-                    text = "Endless",
-                    onClick = { startLaunch(onEndless) },
-                    enabled = ready,
-                    modifier = Modifier.width(146.dp)
-                )
-                GameButton(
-                    text = "Settings",
-                    onClick = onSettings,
-                    enabled = ready,
-                    modifier = Modifier.width(146.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            MenuChoice(
+                title = "Endless",
+                caption = if (endlessBest > 0) "BEST $endlessBest  ·  STAGE $endlessBestStage" else "HOW LONG CAN YOU HOLD?",
+                primary = false,
+                enabled = ready,
+                onClick = { startLaunch(onEndless) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = if (endlessBest > 0) {
-                    "Endless best: $endlessBest  ·  Stage $endlessBestStage"
-                } else {
-                    "Drag to move  ·  Guns auto-fire  ·  Tap bomb to clear"
-                },
-                fontSize = 12.sp,
-                color = IceBlue.copy(alpha = 0.72f),
+                text = "Drag to move  ·  Guns auto-fire  ·  Tap bomb to clear",
+                fontSize = 11.sp,
+                color = IceBlue.copy(alpha = 0.6f),
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+/** One of the main menu's two choices: a wide slab with a title, a caption and an arrow. */
+@Composable
+private fun MenuChoice(title: String, caption: String, primary: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val shape = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp)
+    val ink = if (primary) Color(0xFF1F1000) else Color.White
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .width(280.dp)
+            .height(62.dp)
+            .graphicsLayer {
+                val scale = if (pressed) 0.97f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(shape)
+            .background(
+                if (primary) {
+                    Brush.verticalGradient(listOf(Color(0xFFFFC56B), Color(0xFFFF9800), Color(0xFFF57C00)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFF263160), Color(0xFF1A2248)))
+                }
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
+    ) {
+        if (!primary) {
+            Box(modifier = Modifier.width(4.dp).fillMaxHeight().background(Color(0xFFFF9800)))
+        }
+        Column(modifier = Modifier.weight(1f).padding(start = 20.dp)) {
+            Text(
+                text = title.uppercase(),
+                color = ink,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 4.sp
+            )
+            Text(
+                text = caption,
+                color = if (primary) ink.copy(alpha = 0.7f) else IceBlue.copy(alpha = 0.8f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.5.sp
+            )
+        }
+        Canvas(modifier = Modifier.padding(end = 20.dp).size(14.dp)) {
+            val path = Path().apply {
+                moveTo(size.width * 0.3f, 0f)
+                lineTo(size.width * 0.85f, size.height / 2f)
+                lineTo(size.width * 0.3f, size.height)
+            }
+            drawPath(
+                path,
+                if (primary) ink else Color(0xFFFFB74D),
+                style = Stroke(size.width * 0.18f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsGear(enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .background(Color(0x59101626))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Settings" }
+    ) {
+        Canvas(modifier = Modifier.size(22.dp)) {
+            val c = center
+            val outer = size.minDimension * 0.5f
+            val tooth = outer * 0.22f
+            for (i in 0 until 8) {
+                rotate(i * 45f, pivot = c) {
+                    drawRoundRect(
+                        IceBlue,
+                        Offset(c.x - tooth / 2f, c.y - outer),
+                        Size(tooth, outer * 0.4f),
+                        CornerRadius(tooth * 0.2f)
+                    )
+                }
+            }
+            drawCircle(IceBlue, outer * 0.7f, c)
+            drawCircle(Color(0xFF101626), outer * 0.3f, c)
         }
     }
 }
@@ -438,8 +549,8 @@ private fun DrawScope.drawMenuScene(
     withLayerAlpha(swarmAlpha) {
         drawDreadnought(
             cx = w * 0.5f + shiftX(0.024f),
-            cy = h * 0.36f + sin(time * 0.5f) * h * 0.004f + shiftY(0.024f) + swarmDrop - scatter * h * 0.14f,
-            unit = w * 0.172f,
+            cy = h * 0.315f + sin(time * 0.5f) * h * 0.004f + shiftY(0.024f) + swarmDrop - scatter * h * 0.14f,
+            unit = w * 0.14f,
             time = time
         )
     }
@@ -468,11 +579,11 @@ private fun DrawScope.drawMenuScene(
     }
 
     val shipArrive = easeOut(segment(intro, 0.54f, 0.96f))
-    val shipUnit = min(w * 0.19f, h * 0.097f)
+    val shipUnit = min(w * 0.17f, h * 0.086f)
     val hover = sin(time * 1.5f) * h * 0.005f
     val dip = sin(segment(flight, 0f, 0.3f) * 3.1416f) * h * 0.022f
     val climb = segment(flight, 0.16f, 1f).let { it * it * it } * h * 1.15f
-    val shipY = h * 0.605f + hover + (1f - shipArrive) * h * 0.55f + dip - climb + shiftY(0.06f)
+    val shipY = h * 0.585f + hover + (1f - shipArrive) * h * 0.55f + dip - climb + shiftY(0.06f)
     if (shipArrive > 0f) {
         drawSparkShip(
             cx = w * 0.5f + shiftX(0.06f),
@@ -480,7 +591,7 @@ private fun DrawScope.drawMenuScene(
             unit = shipUnit,
             time = time,
             thrust = 1f + (1f - shipArrive) * 0.9f + segment(flight, 0f, 0.35f) * 1.5f,
-            degrees = tiltX * 5f
+            degrees = 0f
         )
     }
 
