@@ -20,10 +20,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -38,7 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.overrun.ui.components.LanternGlow
 import com.example.overrun.ui.components.LocalReduceMotion
-import com.example.overrun.ui.components.drawSparkShip
+import com.example.overrun.ui.components.ScarfOrange
+import com.example.overrun.ui.components.drawScarfRibbon
 import com.example.overrun.ui.components.softGlow
 import kotlin.math.PI
 import kotlin.math.cos
@@ -309,31 +312,142 @@ private fun DrawScope.drawShip(t: Float, spool: Float, tunnel: Float, reduceMoti
     val h = size.height
     // A tremble while the drive spools up, a lurch forward at the jump, then steady flight.
     val tremble = if (reduceMotion) 0f else spool * (1f - tunnel) * w * 0.004f
-    val lurch = sin(PI.toFloat() * seg(t, SPOOL_END, JUMP_END + 0.3f)) * h * 0.035f
-    val cx = w * 0.5f + sin(t * 61f) * tremble
+    val lurch = sin(PI.toFloat() * seg(t, SPOOL_END, JUMP_END + 0.3f)).coerceAtLeast(0f)
     val arrive = smooth(seg(t, TUNNEL_END, WARP_SECONDS - 0.3f))
-    // On arrival the ship eases forward, toward the new world.
-    val cy = h * (0.7f - 0.06f * arrive) - lurch + sin(t * 47f) * tremble * 0.6f + sin(t * 1.4f) * h * 0.004f
-    val unit = w * 0.15f * (1f - 0.12f * arrive)
-    val engine = spool * (1f - 0.7f * arrive)
-    val stretch = 1f + 0.18f * sin(PI.toFloat() * seg(t, SPOOL_END, JUMP_END + 0.2f)).coerceAtLeast(0f)
+    val cx = w * 0.5f + sin(t * 61f) * tremble + sin(t * 0.7f) * w * 0.012f * (1f - arrive)
+    // Seen from behind, flying away from us: it dips toward the vanishing point at the jump and
+    // shrinks into the distance on arrival.
+    val cy = h * (0.68f - 0.05f * lurch - 0.14f * arrive) + sin(t * 47f) * tremble * 0.6f + sin(t * 1.4f) * h * 0.004f
+    val unit = w * 0.2f * (1f - 0.12f * lurch) * (1f - 0.55f * arrive)
+    val engine = spool * (1f - 0.6f * arrive) + tunnel * 0.4f
+    val bank = sin(t * 0.9f) * 5f * (1f - arrive) + sin(t * 31f) * tremble * 0.2f
 
-    // Energy gathering behind the engines as the drive charges, then a bright wake in warp.
-    val wake = Offset(cx, cy + unit * 1.2f)
-    softGlow(wake, unit * (1.2f + 1.6f * engine + 1.2f * tunnel), WarpBlue, 0.25f + 0.45f * engine)
+    val nozzle = Offset(cx, cy + unit * 0.06f)
+    softGlow(nozzle, unit * (0.9f + 1.4f * engine), WarpBlue, 0.3f + 0.5f * engine)
     if (spool > 0f && t < JUMP_END) {
         val gather = (t * 2.4f) % 1f
         drawCircle(
             WarpBlue.copy(alpha = 0.5f * spool * (1f - gather)),
-            unit * (1.4f - gather * 1f),
-            wake,
+            unit * (1.6f - gather * 1.2f),
+            nozzle,
             style = Stroke(2.dp.toPx())
         )
     }
 
     withTransform({
-        scale(1f, stretch, pivot = Offset(cx, cy))
+        rotate(bank, pivot = Offset(cx, cy))
     }) {
-        drawSparkShip(cx, cy, unit, t * (1f + 3f * tunnel), thrust = 1f + 1.6f * engine + 1.4f * tunnel)
+        drawSparkRear(cx, cy, unit, t * (1f + 3f * tunnel), engine)
+    }
+}
+
+private val RearBone = Color(0xFFBDB6A4)
+private val RearBoneDark = Color(0xFF7D7A70)
+private val RearMetal = Color(0xFF4B525A)
+private val RearMetalDark = Color(0xFF23272E)
+private val RearPrimer = Color(0xFF8A4A2C)
+
+/**
+ * Spark seen from behind, as the camera follows it into warp: wings spread to the sides with a
+ * slight lift, a tail fin, the back of the canopy, and the engine glowing straight at us.
+ * Unit space: half wingspan about 1.3.
+ */
+private fun DrawScope.drawSparkRear(cx: Float, cy: Float, unit: Float, time: Float, engine: Float) {
+    withTransform({
+        translate(cx, cy)
+        scale(unit, unit, pivot = Offset.Zero)
+    }) {
+        // Wings: the far, upper edge is the leading edge, catching the light.
+        for (side in listOf(-1f, 1f)) {
+            val wing = Path().apply {
+                moveTo(side * 0.2f, -0.06f)
+                lineTo(side * 1.22f, -0.22f)
+                lineTo(side * 1.3f, -0.12f)
+                lineTo(side * 0.22f, 0.13f)
+                close()
+            }
+            drawPath(
+                wing,
+                Brush.verticalGradient(listOf(RearBone, RearBoneDark, RearMetalDark), startY = -0.22f, endY = 0.13f)
+            )
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(side * 0.2f, -0.06f), Offset(side * 1.22f, -0.22f), strokeWidth = 0.02f)
+            if (side > 0f) {
+                drawPath(
+                    Path().apply {
+                        moveTo(0.55f, -0.11f)
+                        lineTo(0.85f, -0.16f)
+                        lineTo(0.88f, -0.04f)
+                        lineTo(0.57f, 0.03f)
+                        close()
+                    },
+                    RearPrimer
+                )
+            } else {
+                drawOval(Color(0xFF1B1718).copy(alpha = 0.45f), Offset(-0.95f, -0.14f), Size(0.3f, 0.1f))
+            }
+            // Cannon at the wingtip, seen end-on.
+            drawCircle(RearMetalDark, 0.07f, Offset(side * 1.26f, -0.16f))
+            drawCircle(RearMetal, 0.045f, Offset(side * 1.26f, -0.16f))
+            // Navigation lights.
+            val beat = 0.4f + 0.6f * ((sin(time * 2.4f + side) + 1f) / 2f)
+            val light = if (side < 0f) Color(0xFFFF5A4D) else Color(0xFF7FE8C8)
+            softGlow(Offset(side * 1.3f, -0.12f), 0.12f, light, 0.6f * beat)
+            drawCircle(light.copy(alpha = beat), 0.025f, Offset(side * 1.3f, -0.12f))
+        }
+
+        // Tail fin rising from the top of the hull.
+        drawPath(
+            Path().apply {
+                moveTo(-0.05f, -0.3f)
+                lineTo(-0.02f, -0.68f)
+                lineTo(0.06f, -0.68f)
+                lineTo(0.07f, -0.3f)
+                close()
+            },
+            Brush.horizontalGradient(listOf(RearBone, RearBoneDark), startX = -0.05f, endX = 0.07f)
+        )
+
+        // The hull's rear: a rounded body, lit from above.
+        drawOval(
+            Brush.verticalGradient(listOf(RearBone, RearBoneDark, RearMetalDark), startY = -0.36f, endY = 0.34f),
+            Offset(-0.3f, -0.36f),
+            Size(0.6f, 0.7f)
+        )
+        // The back of the canopy, with Kade's helmet inside.
+        drawArc(
+            Brush.verticalGradient(listOf(Color(0xFF5A7A8A), Color(0xFF142029)), startY = -0.42f, endY = -0.16f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(-0.18f, -0.42f),
+            size = Size(0.36f, 0.36f)
+        )
+        drawCircle(Color(0xFF0B0E12), 0.09f, Offset(0f, -0.25f))
+        drawArc(
+            Color.White.copy(alpha = 0.3f),
+            200f,
+            90f,
+            false,
+            Offset(-0.15f, -0.39f),
+            Size(0.3f, 0.3f),
+            style = Stroke(0.02f)
+        )
+        // The scarf, knotted behind the canopy and streaming back toward us.
+        drawRoundRect(
+            ScarfOrange,
+            Offset(-0.22f, -0.2f),
+            Size(0.44f, 0.07f),
+            CornerRadius(0.02f)
+        )
+        drawScarfRibbon(Offset(0.12f, -0.15f), 0.42f, 0.7f, 0.11f, time * 1.6f, wave = 0.16f)
+        drawScarfRibbon(Offset(0.06f, -0.15f), 0.2f, 0.56f, 0.08f, time * 1.6f + 0.6f, wave = 0.12f)
+
+        // The engine, seen straight on: a dark housing around a white-hot core.
+        drawCircle(RearMetalDark, 0.2f, Offset(0f, 0.08f))
+        drawCircle(RearMetal, 0.2f, Offset(0f, 0.08f), style = Stroke(0.03f))
+        val heat = 0.55f + 0.45f * engine
+        softGlow(Offset(0f, 0.08f), 0.28f + 0.2f * engine, WarpBlue, 0.9f * heat)
+        drawCircle(Color(0xFFE4F6FF).copy(alpha = heat), 0.11f, Offset(0f, 0.08f))
+        drawCircle(Color.White.copy(alpha = heat), 0.06f, Offset(0f, 0.08f))
     }
 }
