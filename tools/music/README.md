@@ -5,9 +5,9 @@ outside recordings. They share one melody, the "lantern theme".
 
 | File | Track | Plays on |
 |---|---|---|
-| `music_menu.flac` | Lanterns, 72 BPM, A minor | Main menu, level select, story, ending |
-| `music_stage.flac` | Hold the Sky, 124 BPM, A minor | Stages and Endless |
-| `music_boss.flac` | Overrun, 140 BPM, D minor | Boss fights |
+| `music_menu.flac` | Lanterns, 66 BPM, A minor, sombre | Main menu, level select, story, ending |
+| `music_stage.flac` | Hold the Sky, 124 BPM, A harmonic minor | Stages and Endless |
+| `music_boss.flac` | Overrun, 128 BPM, chromatic doom in D | Boss fights |
 
 ## Re-rendering
 

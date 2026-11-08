@@ -1,9 +1,9 @@
 """Original music for Overrun, synthesised from scratch.
 
 Three seamless loops that share one melody, the "lantern theme":
-  menu   - Lanterns:     slow, wistful, A minor
-  stage  - Hold the Sky: driving, A minor
-  boss   - Overrun:      dark and heavy, D minor
+  menu   - Lanterns:     slow and sombre, A minor
+  stage  - Hold the Sky: tense and driving, A harmonic minor
+  boss   - Overrun:      dark and heavy, D with a chromatic slide
 """
 import sys
 import wave
@@ -330,27 +330,27 @@ def write(path, stereo):
 # ---------------------------------------------------------------------------------------------
 
 def menu_track():
-    tr = Track(bpm=72, bars=16, tail=5.0)
-    prog = [("A2", True), ("F2", False), ("C3", False), ("G2", False),
-            ("A2", True), ("F2", False), ("D3", True), ("E2", False)]
+    tr = Track(bpm=66, bars=16, tail=5.0)
+    prog = [("A2", True), ("F2", False), ("D2", True), ("E2", False),
+            ("A2", True), ("F2", False), ("E2", False), ("E2", False)]
     for rep in range(2):
         for i, (root, minor) in enumerate(prog):
             bar = rep * 8 + i
             start = bar * 4
             r = m(root)
             for k, note in enumerate(triad(r + 12, minor)):
-                tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=1.2, release=2.0, cutoff=1100),
+                tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=1.4, release=2.2, cutoff=750),
                        pan=(-0.5, 0, 0.5)[k], gain=0.28)
             tr.add("sub", start, sub_note(hz(r), tr.seconds(4)), gain=0.3)
             # A slow broken chord, like someone playing a music box.
-            notes = triad(r + 24, minor) + [r + 36]
+            notes = triad(r + 12, minor) + [r + 24]
             for k, beat in enumerate((0, 1, 2, 3)):
                 if rep == 0 and bar < 2 and k % 2:
                     continue
-                tr.add("sparkle", start + beat + 0.5, bell(hz(notes[k % 4]), tr.seconds(0.5)), pan=(-0.6, 0.6)[k % 2], gain=0.09)
+                tr.add("sparkle", start + beat + 0.5, pluck(hz(notes[k % 4]), tr.seconds(0.5), decay=1.4, bright=0.4), pan=(-0.6, 0.6)[k % 2], gain=0.12)
     # The lantern theme on felt piano, answered the second time round.
-    melody(tr, "piano", 8, LANTERN, lambda f, d: pluck(f, d, decay=1.6), pan=-0.1, gain=0.5, length_scale=2)
-    melody(tr, "piano", 40, LANTERN_ANSWER, lambda f, d: pluck(f, d, decay=1.6), pan=-0.1, gain=0.5, length_scale=2)
+    melody(tr, "piano", 8, LANTERN, lambda f, d: pluck(f, d, decay=1.8, bright=0.7), transpose=-12, pan=-0.1, gain=0.6, length_scale=2)
+    melody(tr, "piano", 40, LANTERN_ANSWER, lambda f, d: pluck(f, d, decay=1.8, bright=0.7), transpose=-12, pan=-0.1, gain=0.6, length_scale=2)
     # A heartbeat, very soft, under the second half.
     for bar in range(8, 16):
         tr.add("beat", bar * 4, kick(0.2) * 0.5, gain=0.28)
@@ -370,7 +370,8 @@ def menu_track():
 
 def stage_track():
     tr = Track(bpm=124, bars=32, tail=4.0)
-    prog = [("A2", True), ("F2", False), ("C3", False), ("G2", False)]
+    # A minor, F, D minor, then E major for the harmonic-minor pull back home: tense, not cheerful.
+    prog = [("A2", True), ("F2", False), ("D3", True), ("E2", False)]
     kicks = []
     for bar in range(32):
         section = bar // 8                      # 0 intro-drive, 1 theme, 2 breakdown, 3 full
@@ -380,7 +381,7 @@ def stage_track():
         chord = triad(r + 12, minor)
 
         for k, note in enumerate(chord):
-            tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=0.15, release=0.6, cutoff=1800),
+            tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=0.15, release=0.6, cutoff=1100),
                    pan=(-0.6, 0, 0.6)[k], gain=0.2)
 
         breakdown = section == 2 and bar % 8 < 6
@@ -402,15 +403,15 @@ def stage_track():
                 continue
             tr.add("bass", start + b * 0.5 + 0.25, bass_note(hz(r + octave + 12), tr.seconds(0.25), cutoff=1300), gain=0.42)
         # Sixteenth-note arpeggio climbing the chord.
-        arp = [chord[0] + 12, chord[1] + 12, chord[2] + 12, chord[1] + 24]
+        arp = [chord[0], chord[2], chord[1] + 12, chord[2]]
         for s in range(16):
             if section == 0 and bar < 2:
                 break
-            tr.add("arp", start + s * 0.25, arp_note(hz(arp[s % 4]), tr.seconds(0.2)),
+            tr.add("arp", start + s * 0.25, arp_note(hz(arp[s % 4]), tr.seconds(0.2), cutoff=1500),
                    pan=0.5 if s % 2 else -0.5, gain=0.2 if not breakdown else 0.26)
 
     # The lantern theme takes the lead, then returns harmonised for the final section.
-    lead = lambda f, d: lead_note(f, d)
+    lead = lambda f, d: lead_note(f, d, cutoff=2200)
     melody(tr, "lead", 32, LANTERN, lead, gain=0.42)
     melody(tr, "lead", 48, LANTERN_ANSWER, lead, gain=0.42)
     melody(tr, "lead", 96, LANTERN, lead, gain=0.3)
@@ -440,67 +441,68 @@ def stage_track():
 # 3. Boss: "Overrun"
 # ---------------------------------------------------------------------------------------------
 
+def power(root):
+    """Root, fifth and octave: no third, so it reads as heavy rather than happy or sad."""
+    return [root, root + 7, root + 12]
+
+
 def boss_track():
-    tr = Track(bpm=140, bars=32, tail=4.0)
-    prog = [("D2", True), ("A#1", False), ("G1", True), ("A1", False)]
+    tr = Track(bpm=128, bars=32, tail=4.5)
+    # A chromatic slide: D, D, E-flat, E-flat, C, C, D-flat, A. Dark and unresolved.
+    roots = ["D2", "D2", "D#2", "D#2", "C2", "C2", "C#2", "A1"]
     kicks = []
-    kick_pattern = (0, 1.5, 2, 3, 3.75)
     for bar in range(32):
         section = bar // 8
-        root, minor = prog[bar % 4]
-        r = m(root)
+        r = m(roots[bar % 8])
         start = bar * 4
-        chord = triad(r + 24, minor)
-        # A dark choir-like pad.
-        for k, note in enumerate(chord):
-            tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=0.4, release=0.8, cutoff=900, brightness=20),
-                   pan=(-0.7, 0, 0.7)[k], gain=0.2)
-        # Galloping, overdriven bass.
-        for s in range(16):
-            if s % 4 == 1:
-                continue
-            tr.add("bass", start + s * 0.25, bass_note(hz(r + 12), tr.seconds(0.2), cutoff=1500, drive=3.0, harmonics=40), gain=0.34)
-        for b in kick_pattern:
-            tr.add("kick", start + b, kick(1.6, body_hz=62, decay=14), gain=0.6)
+        chord = power(r + 12)
+        # A low choir pad with a minor second rubbing against the root.
+        for k, note in enumerate((r + 12, r + 19, r + 25)):
+            tr.add("pad", start, pad_note(hz(note), tr.seconds(4), attack=0.6, release=1.0, cutoff=700, brightness=18),
+                   pan=(-0.7, 0, 0.7)[k], gain=(0.22, 0.2, 0.1)[k])
+        # Galloping, overdriven bass: da-da-dum.
+        for s16 in (0, 0.5, 0.75, 1.5, 2, 2.5, 2.75, 3.5):
+            tr.add("bass", start + s16, bass_note(hz(r + 12), tr.seconds(0.22), cutoff=1300, drive=4.0, harmonics=40), gain=0.36)
+        # Half-time drums: heavy rather than fast.
+        for b in (0, 0.75, 2.5):
+            tr.add("kick", start + b, kick(1.6, body_hz=58, decay=12), gain=0.62)
             kicks.append(start + b)
-        for b in (1, 3):
-            tr.add("snare", start + b, snare(), gain=0.62)
-        for s in range(8):
-            tr.add("hat", start + s * 0.5, hat(open_=(s == 7)), pan=0.3, gain=0.32)
-        # Brass stabs on the off-beats.
+        tr.add("snare", start + 2, snare(), gain=0.7)
+        for s8 in range(8):
+            tr.add("hat", start + s8 * 0.5, hat(open_=(s8 == 7)), pan=0.3, gain=0.22)
+        # Low brass hits on the downbeats from the second section on.
         if section >= 1:
-            for b in (0, 1.5, 2.5):
+            for b in (0, 2.5):
                 for k, note in enumerate(chord):
-                    tr.add("brass", start + b, brass_stab(hz(note + 12), tr.seconds(0.35)), pan=(-0.4, 0, 0.4)[k], gain=0.16)
-        # A tom fill to close every eight bars.
+                    tr.add("brass", start + b, brass_stab(hz(note), tr.seconds(0.6), cutoff=1300), pan=(-0.4, 0, 0.4)[k], gain=0.2)
+        # A low bell tolling every other bar.
+        if bar % 2 == 0:
+            tr.add("toll", start, bell(hz(r + 24), tr.seconds(3)), pan=-0.2, gain=0.22)
         if bar % 8 == 7:
-            for i, f in enumerate((180, 150, 120, 95)):
-                tr.add("tom", start + 3 + i * 0.25, tom(f), pan=(-0.5, -0.15, 0.15, 0.5)[i], gain=0.55)
-            tr.add("fx", start, riser(tr.seconds(4)), gain=0.8)
+            for i, f in enumerate((150, 120, 98, 80)):
+                tr.add("tom", start + 3 + i * 0.25, tom(f), pan=(-0.5, -0.15, 0.15, 0.5)[i], gain=0.6)
+            tr.add("fx", start, riser(tr.seconds(4)), gain=0.6)
         if bar % 8 == 0:
-            tr.add("fx", start, crash(), gain=0.7)
+            tr.add("fx", start, crash(), gain=0.5)
 
-    # The lantern theme, turned dark: a fifth lower and into D minor, played by the brass.
-    dark = [("D5", 1), ("F5", 1), ("A5", 1.5), ("G5", 0.5), ("F5", 1), ("E5", 1), ("C#5", 1), ("D5", 1)]
-    dark_answer = [("A5", 1), ("G5", 1), ("F5", 1.5), ("E5", 0.5), ("D5", 1), ("C#5", 1), ("A4", 1), ("D5", 1)]
-    lead = lambda f, d: lead_note(f, d, cutoff=2600, vibrato=0.006)
-    melody(tr, "lead", 64, dark, lead, gain=0.38)
-    melody(tr, "lead", 80, dark_answer, lead, gain=0.38)
-    melody(tr, "lead", 96, dark, lead, gain=0.3)
-    melody(tr, "lead", 96, dark, lead, transpose=-12, pan=0.3, gain=0.2)
-    melody(tr, "lead", 112, dark_answer, lead, gain=0.3)
-    melody(tr, "lead", 112, dark_answer, lead, transpose=-12, pan=0.3, gain=0.2)
+    # The lantern theme, low and twisted: the flat second makes it sinister.
+    dark = [("D4", 1), ("F4", 1), ("A4", 1.5), ("G4", 0.5), ("F4", 1), ("D#4", 1), ("C#4", 1), ("D4", 1)]
+    dark_answer = [("A4", 1), ("G4", 1), ("F4", 1.5), ("D#4", 0.5), ("D4", 1), ("C#4", 1), ("A3", 1), ("D4", 1)]
+    lead = lambda f, d: lead_note(f, d, cutoff=1800, vibrato=0.007)
+    melody(tr, "lead", 32, dark, lead, gain=0.44, length_scale=2)
+    melody(tr, "lead", 96, dark_answer, lead, gain=0.44, length_scale=2)
+    melody(tr, "lead", 96, dark_answer, lead, transpose=-12, pan=0.3, gain=0.24, length_scale=2)
 
-    duck = sidechain(tr, kicks, depth=0.35, release=0.16)
+    duck = sidechain(tr, kicks, depth=0.3, release=0.18)
     for name in ("pad", "bass", "brass"):
         if name in tr.stems:
             tr.stems[name] *= duck
     return master(
         tr,
-        {"kick": 1.0, "snare": 1.0, "hat": 0.9, "bass": 1.0, "pad": 1.0, "brass": 1.0, "lead": 1.0, "tom": 1.0, "fx": 1.0},
-        reverb_stems=("pad", "brass", "lead", "snare", "tom"),
-        rev_wet=0.25,
-        rev_decay=1.6,
+        {"kick": 1.0, "snare": 1.0, "hat": 0.9, "bass": 1.0, "pad": 1.0, "brass": 1.0, "lead": 1.0, "tom": 1.0, "fx": 1.0, "toll": 1.0},
+        reverb_stems=("pad", "brass", "lead", "snare", "tom", "toll"),
+        rev_wet=0.32,
+        rev_decay=2.6,
         target_rms=0.16,
     )
 
