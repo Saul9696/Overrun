@@ -302,7 +302,6 @@ fun GameScreen(
             )
 
             val time = motionTime
-            drawDeepSpace(state.currentLevel, theme, time, parallaxX, parallaxY)
             for (nebula in nebulae) {
                 val nx = (((nebula.x + sin(time * 0.02f + nebula.pulse) * 0.015f - parallaxX * nebula.depth) % 1f) + 1f) % 1f * size.width
                 val ny = ((((nebula.y + time * nebula.drift - parallaxY * nebula.depth * 0.4f) % 1.2f) + 1.2f) % 1.2f - 0.1f) * size.height
