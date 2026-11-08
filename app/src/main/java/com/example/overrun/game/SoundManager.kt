@@ -16,10 +16,15 @@ class SoundManager(private val context: Context) {
     private val bossHitId: Int
     private val victoryId: Int
 
-    private var bgmPlayer: MediaPlayer? = null
-    private var bossMusicPlayer: MediaPlayer? = null
-    private var bgmActive = false
-    private var bossActive = false
+    /** The three looping music tracks. Only one plays at a time. */
+    private enum class Music(val resId: Int) {
+        MENU(R.raw.music_menu),
+        STAGE(R.raw.music_stage),
+        BOSS(R.raw.music_boss)
+    }
+
+    private val players = mutableMapOf<Music, MediaPlayer>()
+    private var current: Music? = null
     private var paused = false
 
     var muted: Boolean = false
@@ -64,8 +69,7 @@ class SoundManager(private val context: Context) {
 
     private fun applyMusicVolume() {
         val vol = if (muted) 0f else musicVolume
-        bgmPlayer?.setVolume(vol, vol)
-        bossMusicPlayer?.setVolume(vol, vol)
+        players.values.forEach { it.setVolume(vol, vol) }
     }
 
     private fun playSfx(id: Int, vol: Float = 1f, pitchVariation: Float = 0f) {
@@ -84,59 +88,43 @@ class SoundManager(private val context: Context) {
     fun bossHit() = playSfx(bossHitId, 0.4f, 0.1f)
     fun victory() = playSfx(victoryId, 0.8f)
 
-    private fun createMusicPlayer(resId: Int): MediaPlayer? {
-        return runCatching {
-            MediaPlayer.create(context, resId).apply {
-                isLooping = true
-                val vol = if (muted) 0f else musicVolume
-                setVolume(vol, vol)
-            }
-        }.getOrNull()
-    }
+    private fun player(track: Music): MediaPlayer? = players[track] ?: runCatching {
+        MediaPlayer.create(context, track.resId).apply {
+            isLooping = true
+            val vol = if (muted) 0f else musicVolume
+            setVolume(vol, vol)
+        }
+    }.getOrNull()?.also { players[track] = it }
 
-    fun startBgm() {
-        bgmActive = true
-        stopBossMusic()
+    /** Switches to [track], stopping whatever else was playing. Does nothing if it is already on. */
+    private fun play(track: Music) {
+        if (current == track && players[track]?.isPlaying == true) return
+        current?.takeIf { it != track }?.let { stop(it) }
+        current = track
         if (paused) return
-        val player = bgmPlayer ?: createMusicPlayer(R.raw.bgm_loop)?.also { bgmPlayer = it } ?: return
-        if (!player.isPlaying) {
-            player.start()
-            applyMusicVolume()
-        }
+        val p = player(track) ?: return
+        if (!p.isPlaying) p.start()
+        applyMusicVolume()
     }
 
-    fun stopBgm() {
-        bgmActive = false
-        bgmPlayer?.let { player ->
-            if (player.isPlaying) player.pause()
-            player.seekTo(0)
+    private fun stop(track: Music) {
+        players[track]?.let {
+            if (it.isPlaying) it.pause()
+            it.seekTo(0)
         }
+        if (current == track) current = null
     }
 
-    fun startBossMusic() {
-        bossActive = true
-        stopBgm()
-        if (paused) return
-        val player = bossMusicPlayer ?: createMusicPlayer(R.raw.boss_music)?.also { bossMusicPlayer = it } ?: return
-        if (!player.isPlaying) {
-            player.start()
-            applyMusicVolume()
-        }
-    }
-
-    fun stopBossMusic() {
-        bossActive = false
-        bossMusicPlayer?.let { player ->
-            if (player.isPlaying) player.pause()
-            player.seekTo(0)
-        }
-    }
+    fun startMenuMusic() = play(Music.MENU)
+    fun startBgm() = play(Music.STAGE)
+    fun stopBgm() = stop(Music.STAGE)
+    fun startBossMusic() = play(Music.BOSS)
+    fun stopBossMusic() = stop(Music.BOSS)
 
     fun pauseAll() {
         if (paused) return
         paused = true
-        bgmPlayer?.let { if (it.isPlaying) it.pause() }
-        bossMusicPlayer?.let { if (it.isPlaying) it.pause() }
+        players.values.forEach { if (it.isPlaying) it.pause() }
         soundPool.autoPause()
     }
 
@@ -144,24 +132,14 @@ class SoundManager(private val context: Context) {
         if (!paused) return
         paused = false
         soundPool.autoResume()
-        if (bgmActive) {
-            val player = bgmPlayer ?: createMusicPlayer(R.raw.bgm_loop)?.also { bgmPlayer = it }
-            if (player != null && !player.isPlaying) player.start()
-        }
-        if (bossActive) {
-            val player = bossMusicPlayer ?: createMusicPlayer(R.raw.boss_music)?.also { bossMusicPlayer = it }
-            if (player != null && !player.isPlaying) player.start()
-        }
+        current?.let { track -> player(track)?.let { if (!it.isPlaying) it.start() } }
         applyMusicVolume()
     }
 
     fun release() {
-        bgmActive = false
-        bossActive = false
-        bgmPlayer?.release()
-        bgmPlayer = null
-        bossMusicPlayer?.release()
-        bossMusicPlayer = null
+        current = null
+        players.values.forEach { it.release() }
+        players.clear()
         soundPool.release()
     }
 }

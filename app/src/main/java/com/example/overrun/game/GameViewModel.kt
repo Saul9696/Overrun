@@ -191,7 +191,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             endlessBestScore = prefs.getInt("endless_best_score", 0),
             endlessBestStage = prefs.getInt("endless_best_stage", 0)
         )
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
     }
 
     override fun onCleared() {
@@ -260,8 +260,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onBackToStart() {
-        soundManager.stopBossMusic()
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
         state = withUserPrefs(GameState())
     }
 
@@ -321,8 +320,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onStartEnding() {
-        soundManager.stopBossMusic()
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
         state = state.copy(phase = GamePhase.ENDING, storyBubbleIndex = 0)
     }
 
@@ -451,8 +449,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             onBackToStart()
             return
         }
-        soundManager.stopBossMusic()
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
         state = state.copy(
             phase = GamePhase.LEVEL_SELECT,
             bestScores = state.bestScores,
@@ -474,8 +471,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         editor.remove("endless_best_score")
         editor.remove("endless_best_stage")
         editor.apply()
-        soundManager.stopBossMusic()
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
         state = withUserPrefs(GameState(phase = GamePhase.LEVEL_SELECT)).copy(
             bestScores = List(5) { 0 },
             bestStars = List(5) { 0 },
@@ -514,8 +510,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             onBackToStart()
             return
         }
-        soundManager.stopBossMusic()
-        soundManager.startBgm()
+        soundManager.startMenuMusic()
         state = state.copy(
             phase = GamePhase.LEVEL_SELECT,
             paused = false,
