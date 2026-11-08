@@ -30,6 +30,7 @@ import com.example.overrun.game.GameViewModel
 import com.example.overrun.game.endingPages
 import com.example.overrun.ui.screens.EndCard
 import com.example.overrun.ui.screens.drawEndingScene
+import com.example.overrun.ui.screens.WarpScene
 import com.example.overrun.ui.screens.introPages
 import com.example.overrun.ui.screens.GameOverScreen
 import com.example.overrun.ui.screens.GameScreen
@@ -172,6 +173,7 @@ private fun OverrunApp(viewModel: GameViewModel) {
                 } else {
                     EndCard(onMainMenu = viewModel::onBackToStart)
                 }
+                GamePhase.WARP -> WarpScene(onFinished = viewModel::onWarpFinished)
                 GamePhase.GAME_OVER -> GameOverScreen(
                     level = state.currentLevel,
                     score = state.score,

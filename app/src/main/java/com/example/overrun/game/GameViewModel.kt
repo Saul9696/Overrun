@@ -319,6 +319,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun onWarpFinished() {
+        if (state.phase != GamePhase.WARP) return
+        soundManager.victory()
+        state = state.copy(phase = GamePhase.LEVEL_COMPLETE)
+    }
+
     fun onStartEnding() {
         soundManager.startMenuMusic()
         state = state.copy(phase = GamePhase.ENDING, storyBubbleIndex = 0)
@@ -839,9 +845,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     .putInt("last_completed_level", newCompleted)
                     .apply()
                 soundManager.stopBgm()
-                soundManager.victory()
+                // Beating the flagship ends the war: Spark jumps home before the victory screen.
+                val finalVictory = lvl == 5
+                if (finalVictory) soundManager.warp() else soundManager.victory()
                 s = s.copy(
-                    phase = GamePhase.LEVEL_COMPLETE,
+                    phase = if (finalVictory) GamePhase.WARP else GamePhase.LEVEL_COMPLETE,
                     bestScores = newScores,
                     bestStars = newStars,
                     bestCombos = newCombos,

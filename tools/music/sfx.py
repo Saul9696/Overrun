@@ -3,6 +3,7 @@
   sfx_beam_charge - the flagship's strike node charging: a rising, crackling whine
   sfx_beam_fire   - the lance igniting: a deep roar with a sizzling edge
   sfx_bomb        - Kade's bomb: a deep shockwave thump with a bright ring spreading out
+  sfx_warp        - the jump home: hum, rising whine, a boom, rushing warp, then a soft arrival chime
 """
 import sys
 import wave
@@ -91,6 +92,44 @@ def bomb(duration=1.4):
     return fade(np.tanh((thump * 1.3 + blast + ring + shimmer) * 1.2), 0.003, 0.3)
 
 
+def warp(duration=7.2):
+    """Timed to the warp scene: calm to 1.3s, spool to 2.7s, jump to 3.05s, warp to 5.5s."""
+    n = int(duration * SR)
+    t = np.arange(n) / SR
+
+    def window(start, end, rise=0.15, fall=0.3):
+        return np.clip((t - start) / rise, 0, 1) * np.clip((end - t) / fall, 0, 1)
+
+    hum = np.sin(2 * np.pi * 55 * t) * 0.25 + np.sin(2 * np.pi * 110.5 * t) * 0.1
+    hum *= window(0, 3.0, 0.4, 0.4)
+
+    spool_p = np.clip((t - 1.3) / 1.4, 0, 1)
+    pitch = 140 + 1100 * spool_p ** 1.8
+    phase = np.cumsum(2 * np.pi * pitch / SR)
+    whine = lowpass(saw_phase(phase, 10), 3000, 2) * 0.35 * spool_p * window(1.2, 2.85, 0.2, 0.15)
+
+    jump_t = np.clip(t - 2.7, 0, None)
+    boom = np.sin(np.cumsum(2 * np.pi * (32 + 120 * np.exp(-jump_t * 6)) / SR)) * np.exp(-jump_t * 2.2)
+    boom *= (t >= 2.7) * 1.1
+    whoosh = lowpass(rng.standard_normal(n), 2500, 2) * np.exp(-jump_t * 3) * (t >= 2.7) * 0.6
+
+    rush_noise = lowpass(highpass(rng.standard_normal(n), 200, 2), 3500, 2)
+    swell = 0.7 + 0.3 * np.sin(2 * np.pi * 0.9 * t)
+    rush = rush_noise * swell * 0.5 * window(2.8, 5.9, 0.2, 0.8)
+    drone = np.tanh(saw_phase(np.cumsum(2 * np.pi * 73.4 / SR * np.ones(n)), 20) * 1.5)
+    drone = lowpass(drone, 700, 2) * 0.3 * window(2.8, 5.9, 0.3, 0.8)
+
+    # Arrival: a soft, open chord rings out as the new world appears.
+    arrive_t = np.clip(t - 5.6, 0, None)
+    chime = np.zeros(n)
+    for f in (440.0, 554.4, 659.3, 880.0):
+        chime += np.sin(2 * np.pi * f * t) * np.exp(-arrive_t * 1.4)
+    chime *= (t >= 5.6) * 0.16 * np.clip(arrive_t / 0.05, 0, 1)
+
+    mix = hum + whine + boom + whoosh + rush + drone + chime
+    return fade(np.tanh(mix * 1.1), 0.05, 0.4)
+
+
 def write(path, x, peak=0.9):
     x = x / max(np.max(np.abs(x)), 1e-9) * peak
     data = (x * 32767).astype(np.int16)
@@ -103,7 +142,7 @@ def write(path, x, peak=0.9):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    for name, fn in (("sfx_beam_charge", beam_charge), ("sfx_beam_fire", beam_fire), ("sfx_bomb", bomb)):
+    for name, fn in (("sfx_beam_charge", beam_charge), ("sfx_beam_fire", beam_fire), ("sfx_bomb", bomb), ("sfx_warp", warp)):
         sound = fn()
         write(f"{out}/{name}.wav", sound)
         print(f"{name}: {len(sound) / SR:.2f}s")
